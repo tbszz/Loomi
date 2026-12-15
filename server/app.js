@@ -99,12 +99,12 @@ export function createApp({ database = createDatabase(), mailer, model, search, 
   });
   app.get('/api/candidates/:candidateId/documents', (req, res) => {
     if (!database.getCandidate(req.user.id, req.params.candidateId)) return res.status(404).json({ error: '求职者不存在。' });
-    const documents = database.listDocuments(req.user.id).filter(item => item.candidateId === req.params.candidateId)
+    const documents = database.listCandidateDocuments(req.user.id, req.params.candidateId)
       .map(({ id, conversationId, name, mimeType, parseStatus }) => ({ id, conversationId, name, mimeType, parseStatus }));
     res.json({ documents });
   });
   app.get("/api/conversations", (req, res) => res.json({ conversations: database.listConversations(req.user.id) }));
-  const ownsProject = (userId, id) => !id || database.listProjects(userId).some(p => p.id === id);
+  const ownsProject = (userId, id) => !id || Boolean(database.getProject(userId, id));
   app.get('/api/projects', (req, res) => res.json({ projects: database.listProjects(req.user.id) }));
   app.post('/api/projects', (req, res) => {
     const name = String(req.body?.name || '').trim();
@@ -223,9 +223,9 @@ export function createApp({ database = createDatabase(), mailer, model, search, 
     res.on("close", () => controller.abort());
     try {
       const applicationScope = { userId: req.user.id, candidateId: conversation.candidateId, conversationId: conversation.id };
-      await runCareerAgent({ conversation, userId: req.user.id, candidateHasResume: database.listDocuments(req.user.id).some(doc => doc.candidateId === conversation.candidateId && doc.text?.trim()), emit, persist, signal: controller.signal, model: model || createUserModel(database, req.user.id, { dataDir, ...(isApplicationFillRequest(content) ? { skills: ['application-form'] } : {}) }), search: search || jobKnowledge.search, enrichJob: search ? null : jobKnowledge.enrich,
+      await runCareerAgent({ conversation, userId: req.user.id, candidateHasResume: database.listCandidateDocuments(req.user.id, conversation.candidateId).some(doc => doc.text?.trim()), emit, persist, signal: controller.signal, model: model || createUserModel(database, req.user.id, { dataDir, ...(isApplicationFillRequest(content) ? { skills: ['application-form'] } : {}) }), search: search || jobKnowledge.search, enrichJob: search ? null : jobKnowledge.enrich,
         readPdfPages: async ({signal}) => {
-          const documents = database.listDocuments(req.user.id).filter(doc => doc.candidateId === conversation.candidateId);
+          const documents = database.listCandidateDocuments(req.user.id, conversation.candidateId);
           const selectedId = conversation.context.documentIds?.at(-1);
           const document = selectedId ? documents.find(doc => doc.id === selectedId) : documents[0];
           if (!document || document.mimeType !== 'application/pdf') return null;
@@ -263,7 +263,7 @@ export function createApp({ database = createDatabase(), mailer, model, search, 
         },
         readDocument: async ({conversation, signal, onProgress, documentId: requestedDocumentId}) => {
           const context = conversation.context;
-          const documents = database.listDocuments(req.user.id).filter(document => document.candidateId === conversation.candidateId);
+          const documents = database.listCandidateDocuments(req.user.id, conversation.candidateId);
           const documentId = requestedDocumentId || context.documentIds?.at(-1) || documents.at(-1)?.id;
           const document = documents.find(document => document.id === documentId);
           if (!document) throw new Error('当前对话没有可读取的文件。');
@@ -347,7 +347,7 @@ export function createApp({ database = createDatabase(), mailer, model, search, 
     } finally { active.delete(req.params.id); }
   });
   app.get("/api/documents/:id", (req, res) => {
-    const document = database.listDocuments(req.user.id).find(d => d.id === req.params.id);
+    const document = database.getDocument(req.user.id, req.params.id);
     if (!document) return res.status(404).json({ error: "文件不存在。" });
     const filename = path.resolve(dataDir, "uploads", req.user.id, document.id);
     // Only a deliberate download may answer with an attachment. Everything the workspace
@@ -365,7 +365,7 @@ export function createApp({ database = createDatabase(), mailer, model, search, 
   });
   const annotating = new Set();
   app.get('/api/documents/:id/annotated.pdf', async (req, res) => {
-    const document = database.listDocuments(req.user.id).find(d => d.id === req.params.id);
+    const document = database.getDocument(req.user.id, req.params.id);
     if (!document) return res.status(404).json({error:'文件不存在。'});
     if (document.mimeType !== 'application/pdf') return res.status(400).json({error:'只有PDF原文支持批注预览。'});
     const conversation = database.getConversation(req.user.id, document.conversationId);

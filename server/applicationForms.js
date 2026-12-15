@@ -23,7 +23,8 @@ export const BROWSER_CANDIDATES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
   '/usr/bin/google-chrome',
-  '/usr/bin/chromium'
+  '/usr/bin/chromium',
+  '/usr/bin/microsoft-edge'
 ];
 export const findLocalBrowser = () => BROWSER_CANDIDATES.find(existsSync);
 const keyOf = scope => {

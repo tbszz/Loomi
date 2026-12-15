@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { findLocalBrowser } from '../server/applicationForms.js';
 
-const executablePath = process.env.DESKTOP_TEST_BROWSER || [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-].find(existsSync);
+const executablePath = process.env.DESKTOP_TEST_BROWSER || findLocalBrowser();
 if (!executablePath) throw new Error('Set DESKTOP_TEST_BROWSER to a locally installed Chrome or Edge.');
 const base = process.env.DESKTOP_PREVIEW_URL || 'http://127.0.0.1:5178/desktop-preview.html';
 const output = 'output/desktop-login';

@@ -19,7 +19,7 @@ Recommended baseline:
 
 - Linux server (Ubuntu LTS or equivalent).
 - Node.js version compatible with `package.json`.
-- Python environment when PDF/DOCX export or OCR requires it.
+- A CJK font for PDF export (for example `fonts-noto-cjk`, or point `RESUME_PROTOCOL_FONT` at a font file). PDF/DOCX export runs in Node and needs no Python.
 - systemd or equivalent process supervisor.
 - HTTPS before uploading real resumes.
 - Persistent data directory outside disposable release folders.
@@ -74,7 +74,7 @@ npm test
 npm run build
 ```
 
-If Python export/OCR dependencies are used, validate them in the same service-user environment.
+Validate PDF export (CJK font) and any OCR dependencies in the same service-user environment.
 
 Activation should be reversible: keep the prior release until the new release passes health, authentication, upload, Agent runtime and export smoke tests.
 

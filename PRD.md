@@ -342,7 +342,7 @@ Acceptance: retrieval uses the FTS index; an ownership violation still throws.
 
 ### 7.5 Tool contract
 
-`CAREER_TOOLS` must include `read_document`, `export_resume`, and `save_candidate_fact` alongside the existing six tools.
+`CAREER_TOOLS` must include `read_document`, `export_resume`, and `save_candidate_fact` alongside the other career tools (see ARCHITECTURE.md §9 for the current list).
 
 ### 7.6 User-asserted facts
 

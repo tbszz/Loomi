@@ -169,9 +169,7 @@ function semanticCoverage(semantic) {
 
 function candidateDocuments(database, userId, candidateId) {
   const documents = new Map();
-  for (const document of database.listDocuments(userId)) {
-    if (document.candidateId === candidateId) documents.set(document.id, document);
-  }
+  for (const document of database.listCandidateDocuments(userId, candidateId)) documents.set(document.id, document);
   return documents;
 }
 

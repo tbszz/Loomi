@@ -1,3 +1,4 @@
+import { sdkModel } from './testSdkModel.js';
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -45,7 +46,7 @@ const model = async ({ system, messages }) => {
   }
   return { content: [{ type: "text", text: "我会根据你的真实项目帮助你准备面试。" }] };
 };
-const app = createApp({ database, model, dataDir: directory });
+const app = createApp({ database, model: sdkModel(model), dataDir: directory });
 const server = app.listen(0, "127.0.0.1");
 await new Promise(resolve => server.once("listening", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;

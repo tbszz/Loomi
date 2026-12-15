@@ -30,7 +30,7 @@ flowchart TB
 
     SKILLS[First-party Career Skills\nresume-analysis\njd-analysis\nresume-tailoring\ninterview-prep]
 
-    TOOLS[Career Tools / MCP\nsearch_candidate_knowledge\nread_document\nsave_candidate_fact\nsearch_jobs\nselect_job\ngenerate_resume\nprepare_interview\nexport_resume]
+    TOOLS[Career Tools / MCP\nsearch_candidate_knowledge\nread_document\nsave_candidate_fact\nsearch_jobs\nselect_job\ngenerate_resume\nprepare_interview\nexport_resume\n…]
 
     SERVICES[Deterministic Services\ndatabase / retrieval / export\ncandidate binding + ownership scoping\nClaim → Evidence verification]
     KB[Candidate Knowledge Base\nStructured Facts + Document Chunks\nHybrid Retrieval + Provenance]
@@ -240,7 +240,7 @@ skills/
 
 Skills contain domain methods, workflows and reference material. They do **not** contain a specific Candidate's facts.
 
-They live under `.claude/skills/<name>/SKILL.md` and are loaded through the SDK's project skill discovery (`settingSources`), not a custom Skill registry. Task-specific methods are migrated from `knowledge/career-sop.md`, which remains migration source material only.
+Their source lives under `skills/<name>/SKILL.md`. For each turn `server/careerSkills.js` copies only the reviewed Skills that turn may use into the SDK workspace's `.claude/skills/`, so they are loaded through the SDK's project skill discovery (`settingSources`), not a custom Skill registry. Task-specific methods are migrated from `knowledge/career-sop.md`, which remains migration source material only.
 
 Keep the always-loaded Core Policy small. Put task-specific methods into Skills so the Agent can load them only when relevant.
 
@@ -251,15 +251,27 @@ Do not turn document parsing, retrieval, export, database writes, or job search 
 P0 tool surface stays intentionally small:
 
 ```text
+analyze_resume
 search_candidate_knowledge
 read_document
 save_candidate_fact
 search_jobs
+get_job_details
 select_job
 generate_resume
 prepare_interview
 export_resume
 ```
+
+Only when a user-authorized application browser is connected:
+
+```text
+inspect_application          read-only, offered whenever the browser is connected
+fill_application             only when this turn explicitly asks to fill
+ensure_application_rows      only when this turn explicitly asks to fill
+```
+
+The SDK runs the agent loop (`model.runTools`): one call per user turn, with the tools above executed by `server/careerAgent.js`. There is no custom step loop and no second model pass over the answer.
 
 The Agent decides when a Tool is useful. Deterministic server code / SDK permission controls decide whether that Tool is allowed and whether its inputs are valid.
 
@@ -290,6 +302,8 @@ Verification checks at least:
 - inflated responsibility scope;
 - JD requirements copied into candidate history;
 - cross-Candidate contamination.
+
+Generated resumes and interview prep are checked by deterministic code against Candidate Facts. Free-form agent replies are not rewritten by a second model: `groundingNote` in `server/careerAgent.js` appends a visible check note listing any number that does not appear in the candidate's materials, statements or this turn's tool results, and any PDF page the reply cites but the turn did not view. It flags; it does not silently delete text, and it does not catch unsupported technology names in free-form replies.
 
 ## 11. Job Knowledge
 
@@ -440,4 +454,4 @@ Neither an unchecked checkbox nor native `indeterminate` proves an unanswered fi
 
 ## User-requested resume layout extension
 
-`resume-layout` is an additional first-party SDK Skill for presentation of persisted grounded variants. It uses the existing `export_resume` tool with validated template/section order options and the existing PDF/DOCX renderer. `server/resume_layouts.json` owns reusable style resources. No second Agent, planner, content rewrite or Candidate Fact storage is introduced. Inline PDF preview uses the same owned conversation/variant and revalidates evidence. See `docs/resume-layout.md`.
+`resume-layout` is an additional first-party SDK Skill for presentation of persisted grounded variants. It uses the existing `export_resume` tool with validated template/section order options and the Node PDF/DOCX renderer in `server/resumeExport.js` (PDFKit, docx; original-PDF highlights via pdfjs + pdf-lib, no Python). `server/resume_layouts.json` owns reusable style resources. No second Agent, planner, content rewrite or Candidate Fact storage is introduced. Inline PDF preview uses the same owned conversation/variant and revalidates evidence. See `docs/resume-layout.md`.

@@ -351,7 +351,8 @@ export function createJobKnowledge(db,{clock=Date.now,loader=loadJobFeed,detailL
     } catch(error) {db.exec('ROLLBACK');throw error;}
   }
   const ftsRow=db.prepare('SELECT rowid FROM job_knowledge_records WHERE source_id=? AND job_id=?');
-  const ftsDelete=db.prepare('DELETE FROM job_knowledge_fts WHERE rowid=?');
+  // A contentless_delete FTS5 delete can leave last_insert_rowid above 2^53; read it as BigInt so run() does not throw.
+  const ftsDelete=db.prepare('DELETE FROM job_knowledge_fts WHERE rowid=?');ftsDelete.setReadBigInts(true);
   const ftsInsert=db.prepare('INSERT INTO job_knowledge_fts(rowid,body) VALUES (?,?)');
   function reindex(sourceId,jobId,job) {
     const rowid=ftsRow.get(sourceId,jobId)?.rowid;

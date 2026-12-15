@@ -5,13 +5,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("./ocr-image.ps1", import.meta.url));
+const MACOS_SCRIPT = fileURLToPath(new URL("./ocr-image-macos.js", import.meta.url));
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_BYTES = 512 * 1024;
 
 export async function recognizeImage(buffer, options = {}) {
   const platform = options.platform || process.platform;
-  if (!["win32", "linux"].includes(platform)) {
-    throw new Error("本机OCR仅支持 Windows 或 Linux。");
+  if (!["win32", "linux", "darwin"].includes(platform)) {
+    throw new Error("本机OCR仅支持 Windows、macOS 或 Linux。");
   }
   throwIfAborted(options.signal);
   if (!Buffer.isBuffer(buffer) && !(buffer instanceof Uint8Array)) {
@@ -24,7 +25,7 @@ export async function recognizeImage(buffer, options = {}) {
     throwIfAborted(options.signal);
     await writeFile(filename, Buffer.from(buffer));
     throwIfAborted(options.signal);
-    const runner = options.runScript || (platform === "linux" ? runTesseractOcr : runPowerShellOcr);
+    const runner = options.runScript || { linux: runTesseractOcr, darwin: runVisionOcr }[platform] || runPowerShellOcr;
     const result = await runner({ path: filename, signal: options.signal, timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS });
     if (result.code !== 0) throw new Error("本机OCR识别失败。");
     return cleanOcrText(result.stdout);
@@ -37,6 +38,17 @@ function runTesseractOcr({ path: imagePath, signal, timeoutMs }) {
   return runOcrProcess({
     command: process.env.RESUME_PROTOCOL_TESSERACT || "tesseract",
     args: [imagePath, "stdout", "-l", "chi_sim+eng", "--psm", "3"],
+    signal,
+    timeoutMs,
+    unavailableMessage: "本机OCR运行环境不可用。"
+  });
+}
+
+// macOS: the system Vision framework through JXA, which every macOS install includes.
+function runVisionOcr({ path: imagePath, signal, timeoutMs }) {
+  return runOcrProcess({
+    command: process.env.RESUME_PROTOCOL_OSASCRIPT || "/usr/bin/osascript",
+    args: ["-l", "JavaScript", MACOS_SCRIPT, imagePath],
     signal,
     timeoutMs,
     unavailableMessage: "本机OCR运行环境不可用。"

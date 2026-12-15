@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { findLocalBrowser } from '../server/applicationForms.js';
 import { createDatabase } from '../server/database.js';
 import { createApp } from '../server/app.js';
 
@@ -16,7 +17,7 @@ process.env.RESUME_PROTOCOL_PORT = String(port);
 const server = createApp({ database: db, dataDir: directory, model, search: async () => ({ jobs: [], sources: [] }) }).listen(port, '127.0.0.1');
 await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
+const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || findLocalBrowser(), headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
 await context.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
 // Preserve Chinese regression coverage; default English is checked by test-workspace-ui.
@@ -84,7 +85,7 @@ try {
     await noMenu();
   }
   await input.fill('/res 请核对项目\n和数字');
-  await input.press('Control+Home');
+  await input.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
   for (let index = 0; index < 4; index++) await input.press('ArrowRight');
   await hasMenu();
   await options.nth(0).click();

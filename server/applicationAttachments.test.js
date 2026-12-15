@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import os from 'node:os';
@@ -114,7 +113,7 @@ await test('explicit attachment selections traverse the owned API into blank nat
 await test('owned API binds two proof attachments to their separate Jiandaoyun rows without claiming receipt', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'application-proof-api-'));
   const database = createDatabase({ filename: path.join(dir, 'db.sqlite') });
-  const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+  const executablePath = findLocalBrowser();
   assert.ok(executablePath);
   const browser = await chromium.launch({ executablePath, headless: true });
   try {

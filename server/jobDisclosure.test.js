@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { CAREER_TOOLS, runCareerAgent } from './careerAgent.js';
+import { CAREER_TOOLS, runCareerAgent as rawRunCareerAgent } from './careerAgent.js';
+import { withSdkModel } from './testSdkModel.js';
+const runCareerAgent = withSdkModel(rawRunCareerAgent);
 import { createJobKnowledge } from './jobKnowledge.js';
 import { createClaudeAgentModel } from './claudeAgent.js';
 import * as installedSdk from '@anthropic-ai/claude-agent-sdk';

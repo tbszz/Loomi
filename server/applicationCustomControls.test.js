@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync } from 'node:fs';
 import { chromium } from 'playwright-core';
-import { createApplicationBrowser } from './applicationForms.js';
+import { createApplicationBrowser, findLocalBrowser } from './applicationForms.js';
 import { prepareApplicationAnswers } from './applicationAnswers.js';
 import { fillCustomControl, scanCustomControls } from './applicationCustomControls.js';
 
-const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+const executablePath = findLocalBrowser();
 
 await test('custom controls use scoped second-stage options and preserve occupied fields', async () => {
   const browser = await chromium.launch({ executablePath, headless: true });

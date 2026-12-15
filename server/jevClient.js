@@ -12,6 +12,10 @@ const QUESTION_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const QUESTION_TYPES = new Set(["choice", "score", "noul"]);
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
+// The same generic credential name is used in Windows Credential Manager and the macOS Keychain.
+const CREDENTIAL_TARGET = "JEV_TypeSafe_API_Key";
+const MISSING_KEY_MESSAGE = "Set TYPESAFE_API_KEY or save a TypeSafe API key in Windows Credential Manager or the macOS Keychain.";
+const CREDENTIAL_ERROR_MESSAGE = "Could not read the JEV key from the system credential store.";
 
 export class JevClientError extends Error {
   constructor(code, message, { retryable = false } = {}) {
@@ -43,21 +47,22 @@ export function createJevClient({
   };
 }
 
-export async function loadJevApiKey({ env = process.env, pythonRunner = runCredentialHelper, signal } = {}) {
+export async function loadJevApiKey({ env = process.env, credentialRunner = runCredentialHelper, signal } = {}) {
   const envKey = String(env.TYPESAFE_API_KEY || "").trim();
   if (envKey) return envKey;
-  if (process.platform !== "win32" && pythonRunner === runCredentialHelper) {
-    throw new JevClientError("missing_api_key", "Set TYPESAFE_API_KEY or save a TypeSafe API key in Windows Credential Manager.");
+  const platform = process.platform;
+  if (!["win32", "darwin"].includes(platform) && credentialRunner === runCredentialHelper) {
+    throw new JevClientError("missing_api_key", MISSING_KEY_MESSAGE);
   }
   let result;
   try {
-    result = await withAbort(Promise.resolve().then(() => pythonRunner({ signal })), signal);
+    result = await withAbort(Promise.resolve().then(() => credentialRunner({ signal })), signal);
   } catch (error) {
     if (error instanceof JevClientError) throw error;
-    throw new JevClientError("credential_error", "Could not read the JEV key from Windows Credential Manager.");
+    throw new JevClientError("credential_error", CREDENTIAL_ERROR_MESSAGE);
   }
   const key = String(result?.stdout || "").trim();
-  if (!key) throw new JevClientError("missing_api_key", "Set TYPESAFE_API_KEY or save a TypeSafe API key in Windows Credential Manager.");
+  if (!key) throw new JevClientError("missing_api_key", MISSING_KEY_MESSAGE);
   return key;
 }
 
@@ -331,19 +336,24 @@ function loadKey(loader, { signal } = {}) {
     .then(() => withAbort(Promise.resolve().then(() => loader({ signal })), signal))
     .then((key) => {
       const text = String(key || "").trim();
-      if (!text) throw new JevClientError("missing_api_key", "Set TYPESAFE_API_KEY or save a TypeSafe API key in Windows Credential Manager.");
+      if (!text) throw new JevClientError("missing_api_key", MISSING_KEY_MESSAGE);
       return text;
     })
     .catch((error) => {
       if (error instanceof JevClientError) throw error;
-      throw new JevClientError("credential_error", "Could not read the JEV key from Windows Credential Manager.");
+      throw new JevClientError("credential_error", CREDENTIAL_ERROR_MESSAGE);
     });
 }
 
 function runCredentialHelper({ signal } = {}) {
   return new Promise((resolve, reject) => {
     throwIfAborted(signal);
-    const child = spawn(process.env.PYTHON || "python", [path.join(serverDir, "jevCredential.py")], {
+    // macOS: `security find-generic-password -w` prints only the secret; exit 44 means not found.
+    const [command, args] = process.platform === "darwin"
+      ? ["/usr/bin/security", ["find-generic-password", "-s", CREDENTIAL_TARGET, "-w"]]
+      : [path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+        ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(serverDir, "jevCredential.ps1")]];
+    const child = spawn(command, args, {
       windowsHide: true,
       stdio: ["ignore", "pipe", "ignore"],
       env: createCredentialHelperEnv()
@@ -366,13 +376,14 @@ function runCredentialHelper({ signal } = {}) {
       stdout += chunk;
       if (stdout.length > 4096) {
         child.kill();
-        finish(reject, new JevClientError("credential_error", "Could not read the JEV key from Windows Credential Manager."));
+        finish(reject, new JevClientError("credential_error", CREDENTIAL_ERROR_MESSAGE));
       }
     });
-    child.on("error", () => finish(reject, new JevClientError("credential_error", "Could not read the JEV key from Windows Credential Manager.")));
+    child.on("error", () => finish(reject, new JevClientError("credential_error", CREDENTIAL_ERROR_MESSAGE)));
     child.on("close", (code) => {
       if (code === 0) finish(resolve, { stdout });
-      else finish(reject, new JevClientError("credential_error", "Could not read the JEV key from Windows Credential Manager."));
+      else if (process.platform === "darwin" && code === 44) finish(resolve, { stdout: "" });
+      else finish(reject, new JevClientError("credential_error", CREDENTIAL_ERROR_MESSAGE));
     });
   });
 }
@@ -382,12 +393,7 @@ function createCredentialHelperEnv({ env = process.env } = {}) {
   for (const key of ["PATH", "Path", "SystemRoot", "WINDIR", "COMSPEC"]) {
     if (env[key]) allowed[key] = env[key];
   }
-  return {
-    ...allowed,
-    PYTHONIOENCODING: "utf-8",
-    PYTHONDONTWRITEBYTECODE: "1",
-    RESUME_PROTOCOL_JEV_CREDENTIAL_HELPER: "1"
-  };
+  return { ...allowed, RESUME_PROTOCOL_JEV_CREDENTIAL_HELPER: "1" };
 }
 
 function normalizeError(error) {

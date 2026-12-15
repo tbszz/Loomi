@@ -1,25 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { runCareerAgent as runAgent } from "./careerAgent.js";
+import { runCareerAgent as rawRunAgent } from "./careerAgent.js";
+import { withSdkModel } from "./testSdkModel.js";
+const runAgent = withSdkModel(rawRunAgent);
 import { compactJobCard, compactRejectedJob } from './jobDisclosure.js';
 // Existing tool tests isolate execution from planning; the agent loop has no Brain gate.
-const runCareerAgent = args => runAgent(args);
+const runCareerAgent = withSdkModel(runAgent);
 await test('first and follow-up visual reviews retain layout advice and validate page labels with image evidence', async () => {
   for (const previousAnalysis of [false,true]) {
     const image={type:'image',source:{type:'base64',media_type:'image/png',data:'fixture'}};
     const c={id:'pdf-advice',messages:[{role:'user',content:'检查简历布局'}],context:{profile:{},material:'测试候选人\n项目经历\n参与 React 表单开发并手动检查功能。',annotations:previousAnalysis?[{quote:'existing'}]:[]}};
-    let audit = false;
-    const model = async ({system,messages})=>{
-      if(system.includes('简历修改建议编辑')) return {content:[{type:'text',text:'{"annotations":[]}'}]};
-      assert(system.includes('事实审校员'));
-      assert(messages[0].content.some(block=>block.type==='image'));
-      audit=true;
-      return {content:[{type:'text',text:'{"answer":"第2页顶部留白较多，建议收紧顶部间距。","questions":[]}'}]};
+    const model = async ({system})=>{
+      assert(system.includes('简历修改建议编辑'), 'no second reviewer call');
+      return {content:[{type:'text',text:'{"annotations":[]}'}]};
     };
-    model.runTools=async()=>({content:[{type:'text',text:'第2页顶部留白较多，建议收紧顶部间距。'}]});
+    model.runTools=async({messages})=>{
+      assert(messages.at(-1).content.some(block=>block.type==='image'));
+      return {content:[{type:'text',text:'第2页顶部留白较多，建议收紧顶部间距。第3页可以保持。'}]};
+    };
     await runAgent({conversation:c,model,emit:()=>{},persist:()=>{},readPdfPages:async()=>({pages:[{pageNumber:2,image}],totalPages:2,complete:false})});
-    assert(audit);
-    assert.match(c.messages.at(-1).content,/第2页顶部留白较多/);
+    assert.match(c.messages.at(-1).content,/^第2页顶部留白较多/);
+    assert.match(c.messages.at(-1).content,/核对提示：提到的第 3 页本轮没有查看原页面/);
   }
 });
 await test('primary Agent directly receives original PDF pages alongside the actual request', async () => {
@@ -101,7 +102,7 @@ await test('tool schemas never expose candidate ownership and binding stays serv
   assert.equal(c.messages.some(m => m.kind === 'target' || /已将「/.test(m.content||'')), false);
 });
 
-await test('uploaded profiles receive evidence review before a freeform answer and invented examples are suppressed', async () => {
+await test('uploaded profiles receive evidence review before a freeform answer and invented numbers are flagged', async () => {
   const material = '张三\n教育经历\n某大学计算机本科\n项目经历\n使用 React 开发搜索功能\n技能栈\nReact';
   const c = {id:'uploaded',messages:[{role:'user',content:'分析刚上传的简历',id:'u'}],context:{material,profile:{name:'张三',education:['某大学计算机本科']},jobs:[]}};
   let calls=0;
@@ -116,8 +117,7 @@ await test('uploaded profiles receive evidence review before a freeform answer a
   assert.equal(calls,2);
   assert.equal(c.context.annotations.length,1);
   assert.equal(c.context.annotations[0].source,'model');
-  assert.match(c.messages.at(-1).content,/你负责的交互/);
-  assert.doesNotMatch(c.messages.at(-1).content,/10个API|30%|Ant Design|2024/);
+  assert.match(c.messages.at(-1).content,/核对提示：以下数字没有在你的材料或本轮结果中找到.*「2024」「10」「3」/);
 });
 
 const conversation = () => ({ id: "c1", messages: [{ role: "user", content: "帮我分析简历", id: "u1" }], context: { material: "张三\n教育经历\n某大学计算机本科\n项目经历\n使用 React 完成求职系统\n技能栈\nReact TypeScript", jobs: [] } });
@@ -140,8 +140,8 @@ await test("model requests tool, receives its result, and finishes a real respon
   });
   assert.equal(calls, 3);
   assert.ok(c.context.profile);
-  assert.match(c.messages.at(-1).content, /原文：使用 React 完成求职系统/);
-  assert.match(c.messages.at(-1).content, /建议：补充真实结果/);
+  assert.equal(c.messages.at(-1).content, "你的项目缺少可核对的成果，请补充实际指标。");
+  assert.equal(c.context.annotations[0].suggestion, "补充真实结果");
   assert.ok(events.some(e => e.type === "status" && e.data.tool === "analyze_resume"));
 });
 await test("unknown tool is returned as an error without executing arbitrary actions", async () => {
@@ -152,8 +152,8 @@ await test("unknown tool is returned as an error without executing arbitrary act
     return { content: [{ type: "text", text: "请提供简历资料。" }] };
   } });
 });
-await test("loop is bounded", async () => {
-  await assert.rejects(runCareerAgent({ conversation: conversation(), emit: () => {}, persist: () => {}, model: async () => ({content: [{type:"tool_use",id:"t",name:"unknown",input:{}}]}) }), /工具调用次数/);
+await test("the agent loop belongs to the SDK runtime", async () => {
+  await assert.rejects(rawRunAgent({ conversation: conversation(), emit: () => {}, persist: () => {}, model: async () => ({content: [{type:"text",text:"hi"}]}) }), /Claude Agent SDK/);
 });
 await test("provider failure does not masquerade as local AI success", async () => {
   await assert.rejects(runCareerAgent({ conversation: conversation(), emit: () => {}, persist: () => {}, model: async () => {throw new Error("provider unavailable");} }), /provider unavailable/);
@@ -564,7 +564,7 @@ await test("analyze resume falls back to rule annotations when model quotes cann
   assert.equal(c.context.annotations.every((item) => c.context.material.includes(item.quote)), true);
 });
 
-await test('later freeform advice is audited against original material', async () => {
+await test('later freeform advice is checked against original material without a second model call', async () => {
   const c = conversation();
   c.context.profile = {name:'张三'};
   c.context.annotations = [{quote:'使用 React 完成求职系统'}];
@@ -574,9 +574,8 @@ await test('later freeform advice is audited against original material', async (
     if (system.includes('事实审校员')) return {content:[{type:'text',text:JSON.stringify({answer:'请补充搜索功能中你实际负责的交互和验收方式。'})}]};
     return {content:[{type:'text',text:'写完成10个接口，提升30%。'}]};
   }});
-  assert.equal(calls,2);
-  assert.match(c.messages.at(-1).content,/实际负责/);
-  assert.doesNotMatch(c.messages.at(-1).content,/10|30/);
+  assert.equal(calls,1);
+  assert.match(c.messages.at(-1).content,/核对提示.*「10」「30%」/);
 });
 
 await test('invalid annotation JSON is repaired without bypassing source validation', async () => {
@@ -604,7 +603,7 @@ await test('superficial model comments do not omit project and internship eviden
     const a=c.context.annotations.find(a=>a.section===section);
     assert.equal(a.source,'rule');assert(c.context.material.includes(a.quote));
   }
-  assert.match(c.messages.at(-1).content,/职责边界/);
+  assert.match(c.context.annotations.find(a=>a.section==='experience').suggestion,/职责边界/);
 });
 
 const EVIDENCE_PACK = candidateId => ({

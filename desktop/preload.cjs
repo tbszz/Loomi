@@ -26,7 +26,6 @@ contextBridge.exposeInMainWorld('resumeDesktop', {
   onThemeChange: callback => subscribe('desktop:theme-changed', callback),
   setLocale: locale => { if (locale === 'en' || locale === 'zh') ipcRenderer.send('desktop:set-locale', locale); },
   getDiagnostics: () => ipcRenderer.invoke('desktop:diagnostics'),
-  installPythonDeps: () => ipcRenderer.invoke('desktop:install-python-deps'),
   onWarnings: callback => subscribe('desktop:warnings', callback),
   sync: {
     /** @returns {Promise<SyncStatus>} */
