@@ -3,16 +3,15 @@
 // provider quality or real recruitment portal coverage.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { createApplicationBrowser } from '../server/applicationForms.js';
+import { createApplicationBrowser, findLocalBrowser } from '../server/applicationForms.js';
 import { createApplicationRouter } from '../server/applicationRoutes.js';
 import { runCareerAgent } from '../server/careerAgent.js';
 
 const directory = await mkdtemp(path.join(os.tmpdir(), 'application-accuracy-'));
-const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+const executablePath = findLocalBrowser();
 const browser = await chromium.launch({ executablePath, headless: true });
 try {
   const page = await browser.newPage();

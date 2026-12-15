@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
+import { findLocalBrowser } from '../server/applicationForms.js';
 import { findFreePort } from '../desktop/core.js';
 
 const output = 'output/desktop';
@@ -25,20 +26,13 @@ async function bridge(context) {
     // This regression fixture deliberately exercises the Chinese UI.
     try { localStorage?.setItem("loomi.locale", "zh"); } catch {}
     document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.desktop = 'true'; }, { once: true });
-    let listeners = [], attempts = 0;
-    let warnings = [{ code: 'python-deps', packages: ['reportlab', 'python-docx'], message: 'Python 已找到；简历导出还需要安装 reportlab、python-docx。' }];
+    let listeners = [];
+    let warnings = [{ code: 'server-stopped', message: '本机服务已停止。' }];
     window.setDesktopTestWarnings = value => { warnings = value; listeners.forEach(callback => callback(warnings)); };
     window.resumeDesktop = {
       platform: 'win32', version: 'test', openDataFolder: async () => {}, openLogs: async () => {},
       onThemeChange: () => () => {}, getDiagnostics: async () => ({ warnings, cloudUrl: 'https://app.resumeprotocol.com' }),
       onWarnings: callback => { listeners.push(callback); return () => { listeners = listeners.filter(item => item !== callback); }; },
-      installPythonDeps: async () => {
-        attempts++;
-        await new Promise(resolve => setTimeout(resolve, 250));
-        if (attempts === 1) throw new Error('pip fixture: network unavailable');
-        if (attempts === 2) throw new Error('Python 已找到；简历导出还需要安装 reportlab。');
-        warnings = []; listeners.forEach(callback => callback(warnings)); return { warnings };
-      },
       sync: { getStatus: async () => ({ state: 'local' }), onStatus: () => () => {}, signIn: async () => { throw new Error('云端账户连接尚未开放。'); }, signOut: async () => ({ state: 'local' }), syncNow: async () => ({ state: 'local' }) },
     };
   });
@@ -50,7 +44,7 @@ try {
     if (attempt === 149) throw new Error(`Server startup timed out: ${serverLog}`);
     await delay(100);
   }
-  browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || findLocalBrowser(), headless: true });
   const context = await browser.newContext({ viewport: { width: 1100, height: 700 }, colorScheme: 'light' });
   await bridge(context);
   const page = await context.newPage();
@@ -108,17 +102,6 @@ try {
     await page.getByRole('dialog', { name: '连接云端账户' }).waitFor();
     await page.getByRole('button', { name: '关闭云端账户窗口' }).click();
   });
-  await check('dependency install shows progress, pip failure, failed recheck, then clears warnings only on success', async () => {
-    const install = page.getByRole('button', { name: '一键安装', exact: true });
-    await install.click();
-    assert.equal(await page.getByRole('button', { name: '正在安装…', exact: true }).isDisabled(), true);
-    await page.getByRole('alert').filter({ hasText: 'pip fixture: network unavailable' }).waitFor();
-    await install.click();
-    await page.getByRole('alert').filter({ hasText: '简历导出还需要安装 reportlab。' }).waitFor();
-    await shot(page, 'dependency-install-failed-recheck');
-    await install.click();
-    await page.locator('.desktop-warning').waitFor({ state: 'detached' });
-  });
   await check('existing session plays intro then goes directly to workspace; reload does not replay', async () => {
     const sessionPage = await context.newPage();
     await sessionPage.goto(origin);
@@ -155,8 +138,7 @@ try {
   });
   await check('warning details wrap in bounded space and can be dismissed', async () => {
     await page.setViewportSize({ width: 1100, height: 700 });
-    await page.evaluate(() => window.setDesktopTestWarnings(['未找到 Python。' + '请安装 Python 3 后重启即可。'.repeat(40)]));
-    assert.equal(await page.getByRole('button', { name: '一键安装', exact: true }).count(), 0);
+    await page.evaluate(() => window.setDesktopTestWarnings(['本机服务已停止。' + '请保存当前内容并重启应用。'.repeat(40)]));
     assert(await page.locator('.desktop-warning-details').evaluate(node => node.clientHeight <= 64 && node.scrollHeight > node.clientHeight && node.scrollWidth <= node.clientWidth));
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await page.getByRole('heading', { name: '模型设置' }).waitFor();

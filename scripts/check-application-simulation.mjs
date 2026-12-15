@@ -2,11 +2,10 @@
 // This checks DOM consistency, not recruitment submission or server uploads.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createApplicationBrowser } from '../server/applicationForms.js';
+import { createApplicationBrowser, findLocalBrowser } from '../server/applicationForms.js';
 import { createApplicationRouter } from '../server/applicationRoutes.js';
 import { runCareerAgent } from '../server/careerAgent.js';
 import { createDatabase } from '../server/database.js';
@@ -25,7 +24,7 @@ const target = argument('--url') || 'https://t6ixa9nyl6.jiandaoyun.com/f/65e1a13
 const targetUrl = new URL(target);
 if (targetUrl.protocol !== 'https:' || !(targetUrl.hostname === 'jiandaoyun.com' || targetUrl.hostname.endsWith('.jiandaoyun.com'))) throw new Error('Simulation target must be a public HTTPS Jiandaoyun form');
 const directory = await mkdtemp(path.join(os.tmpdir(), 'application-simulation-'));
-const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+const executablePath = findLocalBrowser();
 const browser = await chromium.launch({ executablePath, headless: true });
 try {
   const page = await browser.newPage();

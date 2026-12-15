@@ -1,8 +1,6 @@
 import net from 'node:net';
 import crypto from 'node:crypto';
 import { readFile, writeFile, rename } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 export async function findFreePort() {
   const server = net.createServer();
@@ -55,32 +53,6 @@ export async function authenticateLocalAccount(account, request) {
   const cookie = response.headers.get('set-cookie');
   if (!cookie || !result.user) throw new Error('本机账户登录未返回有效会话');
   return { user: result.user, cookie };
-}
-
-export function pythonDependencyInstall(executable) {
-  if (!executable) throw new Error('未找到 Python。安装 Python 3 后重启即可。');
-  return { command: executable, args: ['-m', 'pip', 'install', '--user', 'reportlab', 'python-docx'] };
-}
-
-export function pythonResult(result) {
-  if (!result) return { executable: null, missing: [], warnings: [{ code: 'python-missing', message: '未找到 Python。简历导出和招聘资讯采集暂不可用；上传材料与本机记录仍可使用。安装 Python 3 后重启即可。' }] };
-  if (!result.executable || !Array.isArray(result.missing)) throw new Error('Python 检测结果无效。');
-  const packages = result.missing.map(m => m === 'docx' ? 'python-docx' : m);
-  return { executable: result.executable, missing: result.missing, warnings: packages.length ? [{ code: 'python-deps', packages, message: `Python 已找到；简历导出还需要安装 ${packages.join('、')}。` }] : [] };
-}
-
-export async function detectPython({ run = promisify(execFile), env = process.env, platform = process.platform } = {}) {
-  const probe = 'import sys,json,importlib.util; print(json.dumps({"executable":sys.executable,"missing":[m for m in ["reportlab","docx"] if importlib.util.find_spec(m) is None]}))';
-  const candidates = env.RESUME_PROTOCOL_PYTHON ? [[env.RESUME_PROTOCOL_PYTHON, []]] : platform === 'win32' ? [['python', []], ['py', ['-3']], ['python3', []]] : [['python3', []], ['python', []]];
-  for (const [command, prefix] of candidates) {
-    try {
-      const { stdout } = await run(command, [...prefix, '-c', probe], { timeout: 4000, windowsHide: true, encoding: 'utf8', env: { ...env, PYTHONIOENCODING: 'utf-8' } });
-      const result = JSON.parse(stdout.trim());
-      if (!result.executable) continue;
-      return pythonResult(result);
-    } catch { /* Windows Store aliases and broken interpreters are not usable Python. */ }
-  }
-  return pythonResult(null);
 }
 
 export function windowBounds(saved = {}, areas) {

@@ -8,7 +8,7 @@
 | experienced | 国内社招，工作丰富 | 工作实习→项目→技能→教育→荣誉 | 工作段落优先进入页面；教育仍保留 |
 | minimal | 内容较少 | 教育→工作实习→项目→技能→荣誉 | 较舒展留白，不编造摘要、奖项或凑项目 |
 
-真实样式参数维护在 server/resume_layouts.json，服务由 server/resumeLayout.js 校验模板与模块枚举。reportlab 和 python-docx 复用现有导出环境，不新增依赖。
+真实样式参数维护在 server/resume_layouts.json，服务由 server/resumeLayout.js 校验模板与模块枚举。导出由 server/resumeExport.js 用 PDFKit 与 docx 完成，读取同一份样式参数。
 
 正文至少 10.5pt，姓名约 22pt，模块标题约 12pt。标题跟随第一段，普通段落优先整体留页，超长段落允许分行续页。中文/长链接均换行，底部页码不进入事实正文。内容决定页数；不给未经测量的“一页保证”。
 

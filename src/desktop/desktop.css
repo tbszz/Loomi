@@ -5,6 +5,7 @@ html[data-desktop="true"] .workspace-shell { height: calc(100dvh - 36px); min-he
 .desktop-entry-notice { position: fixed; z-index: 30; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 48px); padding: 8px 14px; border: 1px solid var(--dt-line); border-radius: 8px; background: var(--dt-surface); font-size: 12px; overflow-wrap: anywhere; }
 .desktop-entry-notice button { margin-left: 12px; padding: 4px 8px; border: 1px solid var(--dt-line); border-radius: 5px; background: var(--dt-soft); }
 .desktop-titlebar { position: fixed; top: 0; left: 0; right: 0; height: 36px; display: flex; align-items: center; gap: 9px; padding: 0 150px 0 18px; background: var(--aui-bg); border-bottom: 1px solid var(--aui-line); color: var(--aui-muted); z-index: 90; font: 500 11px/1 var(--font-sans); letter-spacing: .25px; -webkit-app-region: drag; user-select: none; }
+.desktop-titlebar.is-mac { padding: 0 18px 0 84px; }
 .desktop-titlebar-caption { margin-left: 9px; padding-left: 16px; border-left: 1px solid var(--aui-line-strong); font-size: 10px; color: var(--aui-muted-soft); }
 .aui-workspace .project-sidebar footer:has(.desktop-account-area) { display: flex; flex-direction: column; gap: 3px; padding-bottom: 12px; }
 .aui-workspace .desktop-account-area { width: 100%; min-width: 0; padding-top: 7px; color: var(--aui-ink); font-size: 12px; }

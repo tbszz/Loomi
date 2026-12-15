@@ -30,10 +30,11 @@ npm run app              # 构建并启动本地服务，默认 http://127.0.0.1
 
 开发时可分开运行 `npm run server` 和 `npm run dev`（Vite，默认 http://127.0.0.1:5173）。
 
-打包安装包（输出到 `release/`，内置 Python 与导出依赖）：
+打包安装包（输出到 `release/`；简历导出由 Node 完成，不需要 Python）：
 
 ```bash
-npm run desktop:dist
+npm run desktop:dist       # Windows x64 安装包（NSIS）
+npm run desktop:dist:mac   # macOS Apple 芯片 dmg（未设置 CSC_NAME 时为本机 ad-hoc 签名，未公证）
 ```
 
 ## 模型配置

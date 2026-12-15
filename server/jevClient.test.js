@@ -209,7 +209,7 @@ test("missing keys, aborts, and oversize inputs fail before leaking secrets", as
   const previous = process.env.TYPESAFE_API_KEY;
   delete process.env.TYPESAFE_API_KEY;
   try {
-    await assert.rejects(loadJevApiKey({ pythonRunner: async () => ({ stdout: "" }) }), /TypeSafe API key/);
+    await assert.rejects(loadJevApiKey({ credentialRunner: async () => ({ stdout: "" }) }), /TypeSafe API key/);
   } finally {
     if (previous === undefined) delete process.env.TYPESAFE_API_KEY; else process.env.TYPESAFE_API_KEY = previous;
   }
@@ -301,8 +301,6 @@ test("credential helper environment is minimal and excludes unrelated API keys",
     }
   });
   assert.equal(env.RESUME_PROTOCOL_JEV_CREDENTIAL_HELPER, "1");
-  assert.equal(env.PYTHONDONTWRITEBYTECODE, "1");
-  assert.equal(env.PYTHONIOENCODING, "utf-8");
   assert.equal(env.PATH, "C:\\Windows\\System32");
   assert.equal(env.SystemRoot, "C:\\Windows");
   assert.equal(env.COMSPEC, "cmd.exe");

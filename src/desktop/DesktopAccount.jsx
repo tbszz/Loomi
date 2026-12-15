@@ -8,20 +8,18 @@ const desktop = window.resumeDesktop;
 
 export function DesktopChrome() {
   const { t } = useI18n();
-  return <div className="desktop-titlebar"><span>Loomi</span><span className="desktop-titlebar-caption">{t("desktop.personalCareerWorkspace")}</span></div>;
+  // macOS draws its window buttons inside the hidden title bar; Windows draws its controls on the right.
+  return <div className={`desktop-titlebar${window.resumeDesktop?.platform === "darwin" ? " is-mac" : ""}`}><span>Loomi</span><span className="desktop-titlebar-caption">{t("desktop.personalCareerWorkspace")}</span></div>;
 }
 
 export function DesktopAccount({ user, onLogout }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const [status, setStatus] = useState({ state: 'local' });
   const [warnings, setWarnings] = useState([]);
   const [cloudUrl, setCloudUrl] = useState('');
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [installing, setInstalling] = useState(false);
-  const [installError, setInstallError] = useState('');
-  const installingRef = useRef(false);
   const dialog = useRef(null);
   const trigger = useRef(null);
   useEffect(() => {
@@ -53,19 +51,11 @@ export function DesktopAccount({ user, onLogout }) {
   async function openData() {
     try { await desktop.openDataFolder(); } catch (error) { setWarnings(current => [...current, error.message]); }
   }
-  async function installDeps() {
-    if (installingRef.current) return;
-    installingRef.current = true;
-    setInstalling(true); setInstallError('');
-    try { const result = await desktop.installPythonDeps(); setWarnings(result.warnings); }
-    catch (error) { setInstallError(error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')); }
-    finally { installingRef.current = false; setInstalling(false); }
-  }
   return <div className="desktop-account-area">
-    {(warnings.length > 0 || installError || installing) && <div className="desktop-warning" role="status">
-      <div className="desktop-warning-heading"><AlertCircle size={13} aria-hidden="true" /><span>{t("desktop.setupNotice")}</span><button type="button" aria-label={t("desktop.dismissSetupNotice")} onClick={() => { setWarnings([]); setInstallError(''); }} disabled={installing}><X size={13} /></button></div>
-      <div className="desktop-warning-details">{warnings.map((warning, i) => <p key={i}>{warning.code ? t(`desktop.warning.${warning.code}`, { packages: (warning.packages || []).join(locale === 'zh' ? '、' : ', ') }) : warning.message || warning}</p>)}{installError && <p role="alert">{installError}</p>}</div>
-      <div className="desktop-warning-actions">{(warnings.some(warning => warning.code === 'python-deps') || installing) && <button type="button" onClick={installDeps} disabled={installing}>{installing && <LoaderCircle size={12} className="desktop-spin" />}{installing ? t("desktop.installing") : t("desktop.install")}</button>}<button type="button" onClick={() => desktop.openLogs().catch(error => setWarnings(current => [...current, error.message]))}>{t("desktop.viewLogs")}<ArrowUpRight size={12} /></button></div>
+    {warnings.length > 0 && <div className="desktop-warning" role="status">
+      <div className="desktop-warning-heading"><AlertCircle size={13} aria-hidden="true" /><span>{t("desktop.setupNotice")}</span><button type="button" aria-label={t("desktop.dismissSetupNotice")} onClick={() => setWarnings([])}><X size={13} /></button></div>
+      <div className="desktop-warning-details">{warnings.map((warning, i) => <p key={i}>{warning.code ? t(`desktop.warning.${warning.code}`) : warning.message || warning}</p>)}</div>
+      <div className="desktop-warning-actions"><button type="button" onClick={() => desktop.openLogs().catch(error => setWarnings(current => [...current, error.message]))}>{t("desktop.viewLogs")}<ArrowUpRight size={12} /></button></div>
     </div>}
     <div className="desktop-account-card">
       <span className="desktop-avatar" aria-hidden="true">{Array.from(user?.name || 'L')[0].toUpperCase()}</span>

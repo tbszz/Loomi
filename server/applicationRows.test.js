@@ -1,10 +1,10 @@
+import { findLocalBrowser } from './applicationForms.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { ensureApplicationRows } from './applicationRows.js';
 
-const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+const executablePath = findLocalBrowser();
 const forbiddenPattern = /同意|授权|隐私|签名|签署|声明|验证码|密码|password|captcha|consent|signature|submit|提交|发送|保存|删除|下一步|next|save|delete/i.source;
 
 function rowHtml(family = 'employment', title = '实习经历', body = '') {

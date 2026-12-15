@@ -2,11 +2,10 @@
 // public page; it never submits or supplies synthetic/missing candidate values.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createDatabase } from '../server/database.js';
-import { createApplicationBrowser } from '../server/applicationForms.js';
+import { createApplicationBrowser, findLocalBrowser } from '../server/applicationForms.js';
 import { createApplicationRouter } from '../server/applicationRoutes.js';
 import { runCareerAgent } from '../server/careerAgent.js';
 import { createUserModel } from '../server/modelSettings.js';
@@ -30,7 +29,7 @@ scopedDatabase.listCandidateFacts = (u,c) => {
   assert.equal(u, scope.userId); assert.equal(c, scope.candidateId);
   return database.listCandidateFacts(u,c).filter(fact => fact.sourceId === sourceDocumentId);
 };
-const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+const executablePath = findLocalBrowser();
 const browser = await chromium.launch({ executablePath, headless: true });
 try {
   const page = await browser.newPage();

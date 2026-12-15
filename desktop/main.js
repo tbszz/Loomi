@@ -1,11 +1,13 @@
 import { app, BrowserWindow, Menu, ipcMain, nativeTheme, screen, shell } from 'electron';
-import { fork, execFile } from 'node:child_process';
+
+const isMac = process.platform === 'darwin';
+import { fork } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createWriteStream, existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile, stat, rename } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { findFreePort, navigationAction, detectPython, pythonDependencyInstall, windowBounds } from './core.js';
+import { findFreePort, navigationAction, windowBounds } from './core.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked') : path.dirname(here);
@@ -23,7 +25,6 @@ const logDir = path.join(userData, 'logs');
 const logPath = path.join(logDir, 'server.log');
 let mainWindow, loadingWindow, child, log, origin, saved = {}, quitting = false, stopping = false, serverExited = false;
 let warnings = [];
-let python, pythonExecutable, installingPython;
 let locale = 'en';
 const text = (en, zh) => locale === 'zh' ? zh : en;
 const localStatus = () => ({ state: 'local' });
@@ -66,7 +67,7 @@ async function start() {
   origin = `http://127.0.0.1:${port}`;
   // Open the dark main window at once; the intro plays here as soon as the server answers.
   const bounds = windowBounds(saved, screen.getAllDisplays().map(display => display.workArea));
-  mainWindow = new BrowserWindow({ ...bounds, minWidth: 1100, minHeight: 700, autoHideMenuBar: true, title: 'Loomi', titleBarStyle: 'hidden', titleBarOverlay: overlay('dark'), backgroundColor: '#121211', icon: path.join(here, 'assets/icon.png'), webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, additionalArguments: [`--resume-version=${app.getVersion()}`, `--loomi-locale=${locale}`, ...(['light', 'dark'].includes(saved.theme) ? [`--loomi-theme=${saved.theme}`] : [])] } });
+  mainWindow = new BrowserWindow({ ...bounds, minWidth: 1100, minHeight: 700, autoHideMenuBar: true, title: 'Loomi', ...(isMac ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 11 } } : { titleBarStyle: 'hidden', titleBarOverlay: overlay('dark') }), backgroundColor: '#121211', icon: path.join(here, 'assets/icon.png'), webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, additionalArguments: [`--resume-version=${app.getVersion()}`, `--loomi-locale=${locale}`, ...(['light', 'dark'].includes(saved.theme) ? [`--loomi-theme=${saved.theme}`] : [])] } });
   const session = mainWindow.webContents.session;
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.setPermissionCheckHandler(() => false);
@@ -91,19 +92,7 @@ async function start() {
     writeFile(path.join(userData, 'window.json'), JSON.stringify(saved)).catch(error => log.write(`[desktop] Window preferences: ${error.message}\n`));
   });
   if (saved.maximized) mainWindow.maximize();
-  // The installer ships its own Python with the export packages; a system Python is only the fallback.
-  const bundledPython = path.join(process.resourcesPath, 'python', 'python.exe');
-  if (app.isPackaged && !process.env.RESUME_PROTOCOL_PYTHON && existsSync(bundledPython)) python = await detectPython({ env: { ...process.env, RESUME_PROTOCOL_PYTHON: bundledPython } });
-  if (!python?.executable) python = await detectPython();
-  pythonExecutable = python.executable;
-  warnings = python.warnings;
-  // Export packages are installed for the user in the background; the warning only returns if that fails.
-  if (python.executable && python.missing.length) {
-    warnings = [];
-    python = { ...python, warnings: [] };
-    installingPython = installPythonDeps().catch(() => {}).finally(() => { installingPython = null; });
-  }
-  const env = { ...process.env, RESUME_PROTOCOL_PORT: String(port), RESUME_PROTOCOL_HOST: '127.0.0.1', RESUME_PROTOCOL_DATA_DIR: dataDir, RESUME_PROTOCOL_SECURE_COOKIES: 'false', ...(python.executable ? { RESUME_PROTOCOL_PYTHON: python.executable } : {}) };
+  const env = { ...process.env, RESUME_PROTOCOL_PORT: String(port), RESUME_PROTOCOL_HOST: '127.0.0.1', RESUME_PROTOCOL_DATA_DIR: dataDir, RESUME_PROTOCOL_SECURE_COOKIES: 'false' };
   // PDF.js classifies Electron utility processes as renderers (no DOMMatrix).
   // A regular fork in Node mode preserves its real Node detection and sqlite.
   env.ELECTRON_RUN_AS_NODE = '1';
@@ -145,10 +134,6 @@ function installBridge() {
   handle('desktop:open-data', () => openPath(dataDir));
   handle('desktop:open-logs', () => openPath(logPath));
   handle('desktop:diagnostics', () => ({ warnings, cloudUrl: process.env.RESUME_PROTOCOL_CLOUD_URL || 'https://app.resumeprotocol.com' }));
-  handle('desktop:install-python-deps', () => {
-    if (!installingPython) installingPython = installPythonDeps().finally(() => { installingPython = null; });
-    return installingPython;
-  });
   for (const name of ['status', 'sign-out', 'now']) handle(`desktop:sync-${name}`, localStatus);
   handle('desktop:sync-sign-in', () => { throw new Error(locale === 'zh' ? '云端账户连接尚未开放。你的材料与对话仍只保存在本机。' : 'Cloud connection is not available yet. Your materials and conversations stay on this computer.'); });
   ipcMain.on('desktop:set-locale', (event, value) => {
@@ -163,34 +148,17 @@ function installBridge() {
   });
 }
 
-async function installPythonDeps() {
-  const { command, args } = pythonDependencyInstall(pythonExecutable);
-  log.write('\n[desktop] Installing Python export dependencies\n');
-  let failure;
-  try {
-    await new Promise((resolve, reject) => {
-      const installer = execFile(command, args, { windowsHide: true, timeout: 300000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, error => error ? reject(error) : resolve());
-      installer.stdout.on('data', bytes => log.write(bytes));
-      installer.stderr.on('data', bytes => log.write(bytes));
-    });
-  } catch (error) { failure = error; log.write(`[desktop] Python dependency install: ${error.message}\n`); }
-  const checked = await detectPython({ env: { ...process.env, RESUME_PROTOCOL_PYTHON: pythonExecutable } });
-  warnings = [...warnings.filter(warning => !python.warnings.includes(warning)), ...checked.warnings];
-  python = checked;
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:warnings', warnings);
-  if (failure) throw failure;
-  if (!checked.executable || checked.missing.length) throw new Error(checked.warnings.map(warning => warning.code === 'python-deps' ? text(`Python found; résumé export still needs ${warning.packages.join(', ')}.`, warning.message) : warning.code === 'python-missing' ? text('Python not found. Install Python 3, then restart.', warning.message) : warning.message || warning).join('\n'));
-  return { warnings };
-}
-
 async function openPath(target) { const error = await shell.openPath(target); if (error) throw new Error(error); }
 function makeMenu() {
   const label = (en, zh) => locale === 'zh' ? zh : en;
   const role = (role, en, zh) => ({ role, label: label(en, zh) });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
+    // macOS shows the first menu under the app name: give it the standard app menu (About, Hide, Quit).
+    ...(isMac ? [{ role: 'appMenu' }] : []),
     { label: label('Edit', '编辑'), submenu: [role('undo', 'Undo', '撤销'), role('redo', 'Redo', '重做'), { type: 'separator' }, role('cut', 'Cut', '剪切'), role('copy', 'Copy', '复制'), role('paste', 'Paste', '粘贴'), role('selectAll', 'Select all', '全选')] },
     ...(!app.isPackaged ? [{ label: label('View', '视图'), submenu: [role('reload', 'Reload', '重新加载'), role('toggleDevTools', 'Toggle developer tools', '切换开发者工具')] }] : []),
-    { label: label('Help', '帮助'), submenu: [{ label: label('Open data folder', '打开数据文件夹'), click: () => openPath(dataDir).catch(showFailure) }, { label: label('Open logs', '打开日志'), click: () => openPath(logPath).catch(showFailure) }, { label: `Loomi ${app.getVersion()}`, enabled: false }, { type: 'separator' }, role('quit', 'Quit', '退出')] },
+    ...(isMac ? [{ role: 'windowMenu', label: label('Window', '窗口') }] : []),
+    { label: label('Help', '帮助'), submenu: [{ label: label('Open data folder', '打开数据文件夹'), click: () => openPath(dataDir).catch(showFailure) }, { label: label('Open logs', '打开日志'), click: () => openPath(logPath).catch(showFailure) }, { label: `Loomi ${app.getVersion()}`, enabled: false }, ...(isMac ? [] : [{ type: 'separator' }, role('quit', 'Quit', '退出')])] },
   ]));
 }
 

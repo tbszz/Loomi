@@ -22,7 +22,7 @@ HTTP 沿用 `/api/conversations/:id/resume.pdf` 与 `.docx`。可选 query：`va
 
 方法：[SKILL.md](../.claude/skills/resume-layout/SKILL.md)。来源/授权：[template-sources.md](../.claude/skills/resume-layout/references/template-sources.md)。样式唯一资源：`server/resume_layouts.json`，确定性选择/校验：`server/resumeLayout.js`，渲染：`server/export_resume.py`。
 
-复用 reportlab / python-docx；不新增 npm/Python 依赖。Python路径优先环境变量 `RESUME_PROTOCOL_PYTHON`，默认沿用项目已有环境；PDF中文字体优先 `RESUME_PROTOCOL_FONT`，Windows默认 Microsoft YaHei，无字体时沿用 reportlab 的 STSong-Light CID fallback。Linux/CID fallback 字形与 PDF viewer 支持需部署环境实测。
+导出由 Node 完成（server/resumeExport.js）：PDF 用 PDFKit，Word 用 docx，原 PDF 高亮批注用 pdfjs 定位文字、pdf-lib 写入批注，不依赖 Python。PDF 中文字体优先 `RESUME_PROTOCOL_FONT`，否则依次使用 Windows 微软雅黑、macOS 黑体、Linux Noto Sans CJK；找不到中文字体时导出明确报错。
 
 正文最低10.5pt，A4单栏。短内容可一页，多内容自动两页，极长保留三页或更多，不强制裁剪或删经历。用户坚持一页时须先确认内容取舍。DOCX可编辑，分页由 Word/LibreOffice 和字体环境决定，不保证与 PDF 相同。视觉展示版暂未实现。现有简历数据为模块字符串数组，本次没有新增公司/项目标题与日期的结构化解析，以免擅自重写确认内容。
 

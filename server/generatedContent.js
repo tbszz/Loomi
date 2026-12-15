@@ -104,6 +104,12 @@ const numberKey = (token) => {
 
 const sourceNumberSet = (sourceText) => new Set(normalizeNumbers(sourceText).map(numberKey));
 
+// Numbers in text that appear nowhere in the source, for flagging rather than rejecting.
+export function ungroundedNumbers(text, sourceText) {
+  const sourceNumbers = sourceNumberSet(sourceText);
+  return [...new Set(normalizeNumbers(text).filter(token => !sourceNumbers.has(numberKey(token)) && !isDateTransform(token, sourceNumbers)))];
+}
+
 export function assertGroundedNumbers(text, sourceText) {
   assertNoNewNumbers(text, sourceNumberSet(sourceText));
 }

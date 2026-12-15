@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { findLocalBrowser } from '../server/applicationForms.js';
 import { createDatabase } from '../server/database.js';
 import { createApp } from '../server/app.js';
 import { buildClaimEvidence } from '../server/claimEvidence.js';
@@ -18,7 +19,7 @@ process.env.RESUME_PROTOCOL_PORT = String(port);
 const server = createApp({ database: db, dataDir: directory, model: async () => { throw new Error('UI fixture must not call provider'); } }).listen(port, '127.0.0.1');
 await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
+const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || findLocalBrowser(), headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 // Preserve Chinese regression coverage; default English is checked by test-workspace-ui.
   await context.addInitScript(() => { try { localStorage?.setItem("loomi.locale", "zh"); } catch {} });

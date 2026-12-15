@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runCareerAgent, CAREER_TOOLS } from './careerAgent.js';
+import { runCareerAgent as rawRunCareerAgent, CAREER_TOOLS } from './careerAgent.js';
+import { withSdkModel } from './testSdkModel.js';
+const runCareerAgent = withSdkModel(rawRunCareerAgent);
 
 const text = value => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 function conversation() {
@@ -32,11 +34,10 @@ await test('reviewer answering outside the JSON contract keeps the grounded draf
     system.includes('事实审校员') ? text('好的，我已核对。') : text('原文里有教育经历，之前的判断不准确。') });
   assert.equal(c.messages.at(-1).content, '原文里有教育经历，之前的判断不准确。');
 });
-await test('unparseable review still cannot let an ungrounded number through', async () => {
+await test('an ungrounded number is never let through without a visible check note', async () => {
   const c = conversation();
-  await runCareerAgent({ conversation: c, emit() {}, persist() {}, model: async ({ system }) =>
-    system.includes('事实审校员') ? text('核对完毕') : text('你有999年的经验。') });
-  assert.doesNotMatch(c.messages.at(-1).content, /999/);
+  await runCareerAgent({ conversation: c, emit() {}, persist() {}, model: async () => text('你有999年的经验。') });
+  assert.match(c.messages.at(-1).content, /核对提示：以下数字没有在你的材料或本轮结果中找到.*「999」/);
 });
 await test('system prompt lets the agent handle small talk naturally and steer off-topic work back', async () => {
   const c = { messages: [{ id: 'u1', role: 'user', content: '你好' }], context: { jobs: [] } };

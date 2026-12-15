@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { findLocalBrowser } from './applicationForms.js';
 
 await test('native fields and custom dropdowns stay bound to their nested frame document', async () => {
   const { createApplicationBrowser } = await import('./applicationForms.js');
-  const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+  const executablePath = findLocalBrowser();
   const browser = await chromium.launch({ executablePath, headless: true });
   try {
     const page = await browser.newPage();
@@ -265,7 +264,7 @@ await test('disabled experience rows keep their original profile slot', async ()
 
 await test('native attachment events cannot transfer a selected result to a changed field identity', async () => {
   const { createApplicationBrowser } = await import('./applicationForms.js');
-  const executablePath = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+  const executablePath = findLocalBrowser();
   const browser = await chromium.launch({ executablePath, headless: true });
   try {
     const page = await browser.newPage();

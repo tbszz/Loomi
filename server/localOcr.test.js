@@ -18,11 +18,22 @@ await test("recognizeImage writes a temporary PNG and removes it after OCR", asy
   assert.equal(existsSync(imagePath), false);
 });
 
-await test("recognizeImage fails clearly outside Windows", async () => {
+await test("recognizeImage fails clearly on an unsupported platform", async () => {
   await assert.rejects(
-    () => recognizeImage(Buffer.from("png-bytes"), { platform: "darwin" }),
-    /仅支持 Windows 或 Linux/
+    () => recognizeImage(Buffer.from("png-bytes"), { platform: "freebsd" }),
+    /仅支持 Windows、macOS 或 Linux/
   );
+});
+
+await test("recognizeImage accepts macOS and cleans Vision output", async () => {
+  const text = await recognizeImage(Buffer.from("png-bytes"), {
+    platform: "darwin",
+    runScript: async ({ path }) => {
+      assert.equal(existsSync(path), true);
+      return { stdout: "王五\n专业 技能\n", stderr: "", code: 0 };
+    }
+  });
+  assert.equal(text, "王五\n专业技能");
 });
 
 await test("recognizeImage uses tesseract-compatible runner on Linux", async () => {

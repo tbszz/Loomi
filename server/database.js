@@ -201,7 +201,11 @@ export function createDatabase({ filename } = {}) {
       const id = project.id || randomUUID();
       assertGlobalOwner(db, 'projects', id, owner);
       db.prepare('INSERT INTO projects (id, user_id, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name').run(id, owner, requireString(project.name, 'project.name').slice(0, 100), project.createdAt || nowIso());
-      return this.listProjects(owner).find(p => p.id === id);
+      return this.getProject(owner, id);
+    },
+
+    getProject(userId, id) {
+      return db.prepare('SELECT id, name, created_at AS createdAt FROM projects WHERE user_id = ? AND id = ?').get(requireString(userId, 'userId'), String(id || '')) || null;
     },
 
     deleteProject(userId, id) {
@@ -265,10 +269,23 @@ export function createDatabase({ filename } = {}) {
 
     listDocuments(userId) {
       return db.prepare(`
-        SELECT data FROM documents
+        SELECT text, data FROM documents
         WHERE user_id = ?
         ORDER BY updated_at DESC
-      `).all(requireString(userId, "userId")).map((row) => parseJson(row.data, null)).filter(Boolean);
+      `).all(requireString(userId, "userId")).map(documentFromRow).filter(Boolean);
+    },
+
+    listCandidateDocuments(userId, candidateId) {
+      return db.prepare(`
+        SELECT text, data FROM documents
+        WHERE user_id = ? AND candidate_id = ?
+        ORDER BY updated_at DESC
+      `).all(requireString(userId, "userId"), requireString(candidateId, "candidateId")).map(documentFromRow).filter(Boolean);
+    },
+
+    getDocument(userId, id) {
+      const row = db.prepare("SELECT text, data FROM documents WHERE user_id = ? AND id = ?").get(requireString(userId, "userId"), String(id || ""));
+      return row ? documentFromRow(row) : null;
     },
 
     saveDocument(userId, document) {
@@ -290,7 +307,7 @@ export function createDatabase({ filename } = {}) {
           text = excluded.text,
           data = excluded.data,
           updated_at = excluded.updated_at
-      `).run(saved.id, ownerId, saved.candidateId, saved.name, saved.mimeType, saved.text, JSON.stringify(saved), Date.parse(saved.createdAt), Date.parse(saved.updatedAt));
+      `).run(saved.id, ownerId, saved.candidateId, saved.name, saved.mimeType, saved.text, JSON.stringify({ ...saved, text: undefined }), Date.parse(saved.createdAt), Date.parse(saved.updatedAt));
       return saved;
     },
 
@@ -380,7 +397,7 @@ export function createDatabase({ filename } = {}) {
           WHERE candidate_knowledge_fts MATCH ? AND candidate_knowledge_fts.kind = 'chunk'
             AND c.user_id = ? AND c.candidate_id = ?
           ORDER BY rank LIMIT ?
-        `).all(match, owner, candidateId, cap).filter(row=>chunkProvenanceValid(db,owner,candidateId,row)).map(row => ({ ...row, score: -row.rank, rank: undefined }));
+        `).all(match, owner, candidateId, cap).filter(function(row){return chunkProvenanceValid(db,owner,candidateId,row,this);},new Map()).map(row => ({ ...row, score: -row.rank, rank: undefined }));
         return { facts: facts.sort((a,b) => b.score - a.score), chunks: chunks.sort((a,b) => b.score - a.score) };
       }
       const rank = text => {
@@ -395,7 +412,7 @@ export function createDatabase({ filename } = {}) {
         return { ...row, score: content + (content ? 0 : (hinted.has(row.type) ? 1 : 0)) };
       }).filter(row => (!hasQuery && !words.length) || row.score).sort((a,b) => b.score - a.score).slice(0, cap);
       const chunks = db.prepare("SELECT id,document_id AS documentId,text,start_position AS start,end_position AS end FROM document_chunks WHERE user_id = ? AND candidate_id = ?").all(owner, candidateId)
-        .filter(row=>chunkProvenanceValid(db,owner,candidateId,row)).map(row => ({ ...row, score: rank(row.text) })).filter(row => (!hasQuery && !words.length) || row.score).sort((a,b) => b.score - a.score).slice(0, cap);
+        .filter(function(row){return chunkProvenanceValid(db,owner,candidateId,row,this);},new Map()).map(row => ({ ...row, score: rank(row.text) })).filter(row => (!hasQuery && !words.length) || row.score).sort((a,b) => b.score - a.score).slice(0, cap);
       return { facts, chunks };
     },
 
@@ -587,7 +604,7 @@ export function createDatabase({ filename } = {}) {
 
     listCandidateFacts(userId,candidateId) {
       if(!this.getCandidate(userId,candidateId)) throw new Error('求职者不存在或不属于当前用户。');
-      return db.prepare("SELECT id,type,value,source_type AS sourceType,source_id AS sourceId,source_quote AS sourceQuote,source_position AS sourcePosition,source_message_id AS sourceMessageId,confidence,status FROM candidate_facts WHERE user_id=? AND candidate_id=? AND status IN ('verified','user_asserted')").all(userId,candidateId).filter(fact=>factProvenanceValid(db,userId,candidateId,fact));
+      return db.prepare("SELECT id,type,value,source_type AS sourceType,source_id AS sourceId,source_quote AS sourceQuote,source_position AS sourcePosition,source_message_id AS sourceMessageId,confidence,status FROM candidate_facts WHERE user_id=? AND candidate_id=? AND status IN ('verified','user_asserted')").all(userId,candidateId).filter(function(fact){return factProvenanceValid(db,userId,candidateId,fact,this);},new Map());
     },
 
     saveCandidateFact(userId, candidateId, fact = {}) {
@@ -839,6 +856,7 @@ function migrate(db) {
   for (const table of ["conversations", "documents"]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(column => column.name === "candidate_id")) db.exec(`ALTER TABLE ${table} ADD COLUMN candidate_id TEXT REFERENCES candidates(id)`);
   }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_documents_candidate ON documents (user_id, candidate_id, updated_at DESC)");
   if (!db.prepare("PRAGMA table_info(conversations)").all().some(column => column.name === "agent_session_id")) {
     db.exec("ALTER TABLE conversations ADD COLUMN agent_session_id TEXT");
   }
@@ -892,18 +910,26 @@ function typeConflictKey(type,value) {
   return null;
 }
 
-function factProvenanceValid(db,userId,candidateId,fact) {
+// One text read per document per listing: facts and chunks mostly cite the same few files.
+function documentText(db,userId,candidateId,id,texts) {
+  if(texts?.has(id)) return texts.get(id);
+  const text=db.prepare('SELECT text FROM documents WHERE user_id=? AND candidate_id=? AND id=?').get(userId,candidateId,id)?.text ?? null;
+  texts?.set(id,text);
+  return text;
+}
+
+function factProvenanceValid(db,userId,candidateId,fact,texts) {
   if(fact.sourceType==='document') {
-    const document=db.prepare('SELECT text FROM documents WHERE user_id=? AND candidate_id=? AND id=?').get(userId,candidateId,fact.sourceId);
-    return Boolean(document && validFactSourceSpan(document.text,fact));
+    const text=documentText(db,userId,candidateId,fact.sourceId,texts);
+    return text!==null && validFactSourceSpan(text,fact);
   }
   // User statements are immutable quoted evidence. They outlive the work thread.
   return fact.sourceType==='user_asserted' && Boolean(fact.sourceMessageId && fact.sourceId && fact.sourceQuote && fact.sourceQuote.includes(fact.value));
 }
 
-function chunkProvenanceValid(db,userId,candidateId,chunk) {
-  const document=db.prepare('SELECT text FROM documents WHERE user_id=? AND candidate_id=? AND id=?').get(userId,candidateId,chunk.documentId);
-  if(!document || document.text.slice(chunk.start,chunk.end)!==chunk.text) return false;
+function chunkProvenanceValid(db,userId,candidateId,chunk,texts) {
+  const text=documentText(db,userId,candidateId,chunk.documentId,texts);
+  if(text===null || text.slice(chunk.start,chunk.end)!==chunk.text) return false;
   return !db.prepare("SELECT 1 FROM candidate_facts WHERE user_id=? AND candidate_id=? AND source_type='document' AND source_id=? AND status IN ('disputed','disabled') AND source_position < ? AND source_position + LENGTH(source_quote) > ? LIMIT 1").get(userId,candidateId,chunk.documentId,chunk.end,chunk.start);
 }
 
@@ -1031,6 +1057,12 @@ function publicUser(user) {
     name: user.name,
     createdAt: user.createdAt
   };
+}
+
+// The extracted text lives only in the text column; older rows also carried it inside data.
+function documentFromRow(row) {
+  const document = parseJson(row.data, null);
+  return document ? { ...document, text: row.text } : null;
 }
 
 function parseJson(value, fallback) {
