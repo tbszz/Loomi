@@ -8,15 +8,27 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 import { requestMiniMax } from "./minimaxClient.js";
 import { createClaudeAgentModel } from './claudeAgent.js';
+import { MAGPIE_GATEWAY_KEY, magpieGatewayUrl, probeMagpie, resolveMagpieModel } from './magpie.js';
 
 const ANTHROPIC_VERSION = "2023-06-01";
 const DEFAULT_TIMEOUT_MS = 75_000;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 
-export function createDefaultModel({ dataDir, skills } = {}) {
+// Whether this server's environment supplies a key for the default (system)
+// model, mirroring the runtime choice in createDefaultModel.
+export function hasDefaultModelKey(env = process.env) {
+  const runtime = env.RESUME_PROTOCOL_AGENT_RUNTIME || 'auto';
+  if (runtime === 'bigmodel') return Boolean(env.BIGMODEL_API_KEY);
+  if (runtime === 'minimax' || runtime === 'compatible') return Boolean(env.MINIMAX_API_KEY);
+  return Boolean(env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY || (runtime === 'auto' && env.MINIMAX_API_KEY));
+}
+
+export function createDefaultModel({ dataDir, skills, magpieModel } = {}) {
   const sessionDirectory = path.join(dataDir || process.env.RESUME_PROTOCOL_DATA_DIR || path.join(root, 'data'), 'agent-sessions');
   const runtime = process.env.RESUME_PROTOCOL_AGENT_RUNTIME || 'auto';
   if (!['auto', 'claude', 'minimax', 'bigmodel', 'compatible'].includes(runtime)) throw new Error('RESUME_PROTOCOL_AGENT_RUNTIME 必须为 auto、claude、minimax、bigmodel 或 compatible。');
+  // A personal install with no server key runs on the user's own Magpie gateway.
+  if (runtime === 'auto' && !hasDefaultModelKey() && magpieGatewayUrl()) return createMagpieModel({ preferred: magpieModel, sessionDirectory, skills });
   if (runtime === 'bigmodel') return createClaudeAgentModel({ provider: 'bigmodel', apiKey: process.env.BIGMODEL_API_KEY,
     baseUrl: 'https://open.bigmodel.cn/api/anthropic', model: process.env.BIGMODEL_MODEL || 'glm-5.3',
     visionModel: process.env.BIGMODEL_VISION_MODEL || 'glm-4.6v',
@@ -36,6 +48,29 @@ export function createDefaultModel({ dataDir, skills } = {}) {
   helper.runtime = 'compatible-helper';
   helper.runTools = unsupportedPrimaryRuntime;
   return helper;
+}
+
+// Which source the default mode uses right now: the server's key, the local
+// Magpie gateway, or nothing.
+export async function defaultModelSource({ fresh = false } = {}) {
+  const magpie = magpieGatewayUrl() ? await probeMagpie({ fresh }) : null;
+  if (hasDefaultModelKey()) return { source: 'env', magpie };
+  return { source: magpie?.running ? 'magpie' : null, magpie };
+}
+
+// The gateway and its model are looked up per request, so a Magpie started
+// after Loomi, or a subscription signed in later, is picked up without a restart.
+function createMagpieModel({ preferred, sessionDirectory, skills }) {
+  const resolve = async () => {
+    const model = await resolveMagpieModel(preferred);
+    return createClaudeAgentModel({ provider: 'magpie', apiKey: MAGPIE_GATEWAY_KEY, baseUrl: magpieGatewayUrl(), model,
+      gitBashPath: process.env.CLAUDE_CODE_GIT_BASH_PATH, sessionDirectory, skills });
+  };
+  const request = async args => (await resolve())(args);
+  request.runTools = async args => (await resolve()).runTools(args);
+  request.runtime = 'claude-agent-sdk';
+  request.provider = 'magpie';
+  return request;
 }
 
 export function createCustomModel(settings, options = {}) {

@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('resumeDesktop', {
   version: process.argv.find(arg => arg.startsWith('--resume-version='))?.split('=')[1] || '',
   openDataFolder: () => ipcRenderer.invoke('desktop:open-data'),
   openLogs: () => ipcRenderer.invoke('desktop:open-logs'),
+  // Subscriptions are signed in inside Magpie itself; Loomi only opens it.
+  openMagpie: () => ipcRenderer.invoke('desktop:open-magpie'),
   onThemeChange: callback => subscribe('desktop:theme-changed', callback),
   setLocale: locale => { if (locale === 'en' || locale === 'zh') ipcRenderer.send('desktop:set-locale', locale); },
   getDiagnostics: () => ipcRenderer.invoke('desktop:diagnostics'),

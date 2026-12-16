@@ -11,6 +11,7 @@ import './chatSpacing.test.js';
 const main = readFileSync(new URL("./main.jsx", import.meta.url), "utf8");
 const styles = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 const api = readFileSync(new URL("./api.js", import.meta.url), "utf8");
+const modelSettingsPanel = readFileSync(new URL("./components/ModelSettingsPanel.jsx", import.meta.url), "utf8");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 // Fonts must resolve from the local system stack. A <link rel=stylesheet> pointing at
@@ -74,7 +75,8 @@ assert.match(main, /(?:t|uiMessage)\("workspace\.fileSavedWaitingForExtractionNo
 assert.match(main, /documents\.find\(\(document\) => document\.id === documentId\)\?\.parseStatus/);
 assert.match(main, /attachmentStatusBadge/);
 assert.match(main, /unreadable/);
-assert.match(main, /(?:t|uiMessage)\("workspace\.useTheSystemModelNoSetupRequired"\)/);
+assert.match(main, /<ModelSettingsPanel/);
+assert.match(modelSettingsPanel, /t\('workspace\.useTheSystemModelNoSetupRequired'\)/);
 assert.match(main, /ProjectEditor/);
 assert.doesNotMatch(main, /window\.prompt/);
 assert.doesNotMatch(main, /中间只保留对话/);

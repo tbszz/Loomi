@@ -1,0 +1,353 @@
+/* Model settings dialog. Scoped under .model-settings so the shared
+   .settings-panel rules in styles.css (frozen) stay untouched. */
+.settings-panel.model-settings {
+  --ms-ink: var(--aui-ink, var(--ink));
+  --ms-heading: var(--aui-heading, var(--ink));
+  --ms-muted: var(--aui-muted, var(--muted));
+  --ms-line: var(--aui-line, var(--line));
+  --ms-line-strong: var(--aui-line-strong, var(--line));
+  --ms-surface: var(--aui-surface, var(--paper));
+  --ms-soft: var(--aui-surface-soft, var(--soft));
+  --ms-hover: var(--aui-hover, var(--soft));
+  --ms-accent: var(--aui-accent, var(--ink));
+  --ms-on-accent: var(--aui-on-primary, var(--paper));
+  display: grid;
+  gap: 18px;
+  width: min(100%, 480px);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  border: 1px solid var(--ms-line);
+  border-radius: 16px;
+  padding: 24px;
+  background: var(--ms-surface);
+  color: var(--ms-ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .28), 0 2px 8px rgba(0, 0, 0, .12);
+}
+
+.model-settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.settings-panel.model-settings h2 {
+  margin: 0;
+  color: var(--ms-heading);
+  font-size: 18px;
+  letter-spacing: -.01em;
+}
+
+.model-settings-head p {
+  margin: 4px 0 0;
+  color: var(--ms-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.model-settings-close {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: -4px -6px 0 0;
+  border-radius: 8px;
+  color: var(--ms-muted);
+}
+
+.model-settings-close:hover { background: var(--ms-hover); color: var(--ms-ink); }
+
+.model-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.model-mode {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 10px;
+  border: 1px solid var(--ms-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--ms-soft);
+  color: var(--ms-muted);
+  text-align: left;
+  transition: border-color .15s, background-color .15s, color .15s;
+}
+
+.model-mode:hover { border-color: var(--ms-line-strong); color: var(--ms-ink); }
+
+.model-mode[data-active="true"] {
+  border-color: var(--ms-accent);
+  background: var(--ms-hover);
+  color: var(--ms-ink);
+  box-shadow: inset 0 0 0 1px var(--ms-accent);
+}
+
+.model-mode svg { margin-top: 1px; }
+
+.model-mode-text { display: grid; gap: 3px; min-width: 0; }
+.model-mode-text strong { color: var(--ms-heading); font-size: 14px; font-weight: 600; }
+.model-mode-text span { font-size: 12px; line-height: 1.45; }
+
+.model-mode em {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  border-radius: 999px;
+  padding: 1px 7px;
+  background: rgba(245, 158, 11, .14);
+  color: #d97706;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.model-settings-note {
+  margin: 0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--ms-soft);
+  color: var(--ms-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.model-settings-note[data-tone="warning"] {
+  background: rgba(245, 158, 11, .1);
+  color: var(--ms-ink);
+}
+
+.model-fields { display: grid; gap: 16px; }
+
+.settings-panel.model-settings .model-field {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  color: var(--ms-ink);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.model-field-label { color: var(--ms-ink); font-size: 13px; font-weight: 600; }
+
+.model-field-hint { color: var(--ms-muted); font-size: 12px; line-height: 1.5; }
+.model-field-hint[data-tone="warning"] { color: #d97706; }
+
+.model-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.model-chips button {
+  border: 1px solid var(--ms-line);
+  border-radius: 999px;
+  padding: 6px 14px;
+  color: var(--ms-muted);
+  font-size: 13px;
+  transition: border-color .15s, background-color .15s, color .15s;
+}
+
+.model-chips button:hover { border-color: var(--ms-line-strong); color: var(--ms-ink); }
+
+.model-chips button[aria-pressed="true"] {
+  border-color: var(--ms-accent);
+  background: var(--ms-accent);
+  color: var(--ms-on-accent);
+}
+
+.model-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  border-radius: 10px;
+  padding: 3px;
+  background: var(--ms-soft);
+  box-shadow: inset 0 0 0 1px var(--ms-line);
+}
+
+.model-segmented button {
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: var(--ms-muted);
+  font-size: 13px;
+  transition: background-color .15s, color .15s;
+}
+
+.model-segmented button[aria-checked="true"] {
+  background: var(--ms-surface);
+  color: var(--ms-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 1px var(--ms-line);
+}
+
+.settings-panel.model-settings input {
+  border: 1px solid var(--ms-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--ms-soft);
+  color: var(--ms-ink);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  transition: border-color .15s, box-shadow .15s;
+}
+
+.settings-panel.model-settings input::placeholder { color: var(--ms-muted); opacity: .7; }
+
+.settings-panel.model-settings input:focus {
+  outline: none;
+  border-color: var(--ms-line-strong);
+  box-shadow: 0 0 0 3px var(--ms-hover);
+}
+
+.model-settings-error {
+  margin: 0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: rgba(239, 68, 68, .1);
+  color: #ef4444;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.model-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.settings-panel.model-settings .model-settings-actions button {
+  width: auto;
+  margin: 0;
+  border-radius: 10px;
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-panel.model-settings .model-settings-cancel {
+  border: 1px solid var(--ms-line);
+  color: var(--ms-ink);
+}
+
+.settings-panel.model-settings .model-settings-cancel:hover { background: var(--ms-hover); }
+
+.settings-panel.model-settings button[type="submit"] {
+  background: var(--ms-accent);
+  color: var(--ms-on-accent);
+}
+
+.settings-panel.model-settings button[type="submit"]:disabled { opacity: .6; cursor: progress; }
+
+@media (max-width: 520px) {
+  .model-modes { grid-template-columns: 1fr; }
+}
+
+/* Default mode on a personal install: the local Magpie gateway. */
+.magpie-panel {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--ms-line);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--ms-soft);
+}
+
+.magpie-panel > p { margin: 0; color: var(--ms-ink); font-size: 13px; line-height: 1.55; }
+
+.magpie-head { display: flex; align-items: center; gap: 8px; }
+.magpie-head strong { flex: 1; min-width: 0; color: var(--ms-heading); font-size: 13px; font-weight: 600; }
+
+.magpie-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34c759;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #34c759 22%, transparent);
+}
+
+.magpie-tools { display: flex; gap: 6px; margin-left: auto; }
+.magpie-panel > .magpie-tools { margin-left: 0; }
+
+.settings-panel.model-settings .magpie-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  margin: 0;
+  border: 1px solid var(--ms-line);
+  border-radius: 8px;
+  padding: 4px 10px;
+  background: var(--ms-surface);
+  color: var(--ms-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.settings-panel.model-settings .magpie-tools button:hover { background: var(--ms-hover); }
+.magpie-tools button[data-busy] svg { animation: magpie-spin .8s linear infinite; }
+@keyframes magpie-spin { to { transform: rotate(360deg); } }
+
+.magpie-subs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.magpie-subs li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: var(--ms-surface);
+  color: var(--ms-muted);
+  font-size: 13px;
+}
+
+.magpie-subs li[data-on] { color: var(--ms-ink); }
+.magpie-subs em { font-style: normal; font-size: 12px; color: var(--ms-muted); }
+.magpie-subs li[data-on] em { color: #34c759; }
+
+.magpie-models {
+  display: grid;
+  gap: 8px;
+  max-height: 168px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.magpie-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.magpie-group > span { flex-basis: 100%; color: var(--ms-muted); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+
+.settings-panel.model-settings .magpie-models button {
+  width: auto;
+  margin: 0;
+  justify-self: start;
+  border: 1px solid var(--ms-line);
+  border-radius: 999px;
+  padding: 4px 11px;
+  background: var(--ms-surface);
+  color: var(--ms-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.settings-panel.model-settings .magpie-models button:hover { color: var(--ms-ink); border-color: var(--ms-line-strong); }
+
+.settings-panel.model-settings .magpie-models button[aria-checked="true"] {
+  border-color: var(--ms-accent);
+  background: var(--ms-accent);
+  color: var(--ms-on-accent);
+}
+
+.magpie-panel[data-tone="warning"] { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .25); }
