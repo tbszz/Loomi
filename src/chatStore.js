@@ -11,6 +11,10 @@ const DEFAULT_CONTEXT = {
   formalResume: null
 };
 
+// Titles a conversation gets before its first message, in any UI language.
+const DEFAULT_CONVERSATION_TITLES = new Set(["New conversation", "新对话"]);
+export const isDefaultConversationTitle = (title) => !title || DEFAULT_CONVERSATION_TITLES.has(title);
+
 export function createConversation(options = {}, t = createTranslator()) {
   const WELCOME_MESSAGE = {
     role: "assistant",
@@ -45,7 +49,7 @@ export function appendMessage(state, conversationId, message, t = createTranslat
     const firstUserMessage = messages.find((item) => item.role === "user");
     return {
       ...conversation,
-      title: ["New conversation", "新对话"].includes(conversation.title) && firstUserMessage
+      title: isDefaultConversationTitle(conversation.title) && firstUserMessage
         ? createConversationTitle(firstUserMessage.content, t)
         : conversation.title,
       updatedAt: message.createdAt || new Date().toISOString(),

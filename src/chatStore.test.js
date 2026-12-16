@@ -4,6 +4,7 @@ import {
   createChatState,
   createConversation,
   deleteConversation,
+  isDefaultConversationTitle,
   loadChatState,
   saveChatState,
   updateConversationContext
@@ -104,6 +105,14 @@ const fixedNow = "2026-09-07T03:00:00.000Z";
     }
   };
   assert.equal(saveChatState(storage, createChatState({ id: "chat-1", now: fixedNow })), false);
+}
+
+{
+  // Default titles are recognized in every UI language so they can be localized and replaced.
+  assert.equal(isDefaultConversationTitle("New conversation"), true);
+  assert.equal(isDefaultConversationTitle("新对话"), true);
+  assert.equal(isDefaultConversationTitle(""), true);
+  assert.equal(isDefaultConversationTitle("投递字节后端"), false);
 }
 
 console.log("chatStore tests passed");

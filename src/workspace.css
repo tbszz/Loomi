@@ -258,14 +258,6 @@
   opacity: 1;
 }
 
-.aui-workspace .sidebar-notice {
-  margin: auto 12px 10px;
-  border-color: var(--aui-line);
-  border-radius: 8px;
-  background: var(--aui-surface-soft);
-  color: var(--aui-muted);
-}
-
 .aui-workspace .project-sidebar footer {
   border-top: 1px solid var(--aui-line);
   padding: 10px;

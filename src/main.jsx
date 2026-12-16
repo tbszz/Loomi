@@ -34,6 +34,7 @@ import {
 import "./fonts.css";
 import "./styles.css";
 import { readableDocumentName } from './documentName.js';
+import { isDefaultConversationTitle } from './chatStore.js';
 import { ApplicationPanel } from './components/ApplicationPanel.jsx';
 import { CardToggles, WorkspaceCards, useWorkspaceCards } from './components/WorkspaceCards.jsx';
 import { SideChat } from './components/SideChat.jsx';
@@ -47,6 +48,7 @@ const WorkspaceChat = React.lazy(() => import('./components/WorkspaceChat.jsx').
 
 const LANDING_VIDEO_URL = "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260715_112512_f3b7a972-83dd-4401-9c4b-f08d3733f5ca.mp4";
 const THEME_STORAGE_KEY = "resume-protocol.theme";
+const IS_MAC = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || "");
 const NEW_CANDIDATE = "__new_candidate__";
 const AUTH_ENDPOINTS = {
   login: "/api/auth/login",
@@ -54,7 +56,7 @@ const AUTH_ENDPOINTS = {
 };
 
 function App() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [view, setView] = useState(() => window.location.hash === "#workspace" ? "workspace" : "landing");
   const [booting, setBooting] = useState(true);
   const [desktopIntro, setDesktopIntro] = useState(Boolean(window.resumeDesktop));
@@ -378,7 +380,7 @@ function App() {
       const result = await requestJson("/api/conversations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ candidateId: activeCandidateId || null, projectId: activeProject?.id || activeProjectId || null })
+        body: JSON.stringify({ candidateId: activeCandidateId || null, projectId: activeProject?.id || activeProjectId || null, locale })
       }, t);
       // The server binds a first-time user to an auto-created candidate.
       if (result.conversation.candidateId !== activeCandidateId) {
@@ -508,7 +510,8 @@ function App() {
           tone: "warning",
           createdAt: new Date().toISOString()
         });
-      } else {
+      } else if (!errorConversationReconciled) {
+        // A reconciled error is already in the thread; a toast would repeat it.
         setNotice(error.message);
       }
     } finally {
@@ -762,7 +765,6 @@ function App() {
         activeConversationId={activeConversation?.id || ""}
         collapsed={sidebarCollapsed}
         open={sidebarOpen}
-        notice={notice}
         onCollapse={() => setSidebarCollapsed((value) => !value)}
         onProject={setActiveProjectId}
         onCreateProject={() => setProjectEditor({ project: null })}
@@ -912,7 +914,6 @@ function ProjectSidebar({
   activeConversationId,
   collapsed,
   open,
-  notice,
   onCollapse,
   onProject,
   onCreateProject,
@@ -984,7 +985,7 @@ function ProjectSidebar({
             <div key={conversation.id} data-closing={deleting === conversation.id} style={{ '--enter-delay': `calc(var(--stagger) * ${Math.min(index, 7)})` }} className={"conversation-row" + (conversation.id === activeConversationId ? " active" : "")}>
               <button type="button" onClick={() => onSelectConversation(conversation.id)}>
                 <MessageSquareText size={15} />
-                <span>{conversation.title || t("workspace.newConversation")}</span>
+                <span>{isDefaultConversationTitle(conversation.title) ? t("workspace.newConversation") : conversation.title}</span>
               </button>
               {projects.length > 0 && <select value={conversation.projectId || ""} onChange={(event) => onMoveConversation(conversation.id, event.target.value || null)} aria-label={t("workspace.moveConversationToProject")}>
                 <option value="">{t("workspace.unfiled")}</option>
@@ -1007,7 +1008,6 @@ function ProjectSidebar({
             ))}
           </MotionGroup>
         </section>
-        {notice ? <p className="sidebar-notice">{notice}</p> : null}
         <footer>
           <button type="button" className="sidebar-import" aria-label={t("workspace.importPreviousRecords")} onClick={onImport}><Upload size={13} /><span>{t("workspace.importRecords")}</span></button>
           {DesktopAccount && <React.Suspense fallback={null}><DesktopAccount user={user} onLogout={onLogout} /></React.Suspense>}
@@ -1028,17 +1028,18 @@ function ThemeIcon({ theme }) {
 
 function ChatHeader({ project, candidate, conversation, theme, onTheme, onTitle, onSidebar, cardsController }) {
   const { t } = useI18n();
-  const [titleDraft, setTitleDraft] = useState(conversation?.title || t("workspace.newConversation"));
+  const shownTitle = isDefaultConversationTitle(conversation?.title) ? t("workspace.newConversation") : conversation.title;
+  const [titleDraft, setTitleDraft] = useState(shownTitle);
   useEffect(() => {
-    setTitleDraft(conversation?.title || t("workspace.newConversation"));
-  }, [conversation?.id, conversation?.title]);
+    setTitleDraft(shownTitle);
+  }, [conversation?.id, shownTitle]);
   function commitTitle() {
     const title = titleDraft.trim();
-    if (conversation && title && title !== conversation.title) onTitle(title);
+    if (conversation && title && title !== shownTitle) onTitle(title);
   }
   return (
     <header className="chat-header">
-      <button type="button" className="header-icon" onClick={onSidebar} aria-label={t("workspace.toggleProjectDirectory")} title={t("workspace.toggleProjectDirectoryCtrlB")}><PanelLeft size={19}/><kbd className="shortcut-hint">Ctrl B</kbd></button>
+      <button type="button" className="header-icon" onClick={onSidebar} aria-label={t("workspace.toggleProjectDirectory")} title={t("workspace.toggleProjectDirectoryCtrlB", { shortcut: IS_MAC ? "⌘B" : "Ctrl+B" })}><PanelLeft size={19}/><kbd className="shortcut-hint">{IS_MAC ? "⌘B" : "Ctrl B"}</kbd></button>
       <div>
         <span>{candidate?.name || t("workspace.noCandidateSelected")} · {project?.name || t("workspace.unfiledProject")}</span>
         <div className="conversation-title-field"><input

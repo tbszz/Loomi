@@ -12,7 +12,8 @@ import mammoth from "mammoth";
 import { createDatabase, DEFAULT_CANDIDATE_NAME } from "./database.js";
 import { createAuthRouter, requireUser } from "./auth.js";
 import { listCareerSkills } from './careerSkills.js';
-import { createConversation } from "../src/chatStore.js";
+import { createConversation, isDefaultConversationTitle } from "../src/chatStore.js";
+import { createTranslator } from "../src/i18n.js";
 import { parseResumeText } from "./resumeEngine.js";
 import { analyzeCompleteness, TEMPLATE_LIBRARY } from "./knowledgeBase.js";
 import { createDefaultModel } from "./modelClient.js";
@@ -135,7 +136,7 @@ export function createApp({ database = createDatabase(), mailer, model, search, 
     // creating one on first use, so nobody has to fill a form before chatting.
     const candidateId = parent?.candidateId || req.body?.candidateId || database.listCandidates(req.user.id)[0]?.id || database.createCandidate(req.user.id, DEFAULT_CANDIDATE_NAME).id;
     if (!database.getCandidate(req.user.id, candidateId)) return res.status(404).json({ error: '求职者不存在。' });
-    const conversation = { ...createConversation({ id: randomUUID() }), candidateId, projectId: req.body?.projectId || null, parentId: parent?.id || null };
+    const conversation = { ...createConversation({ id: randomUUID() }, createTranslator(req.body?.locale)), candidateId, projectId: req.body?.projectId || null, parentId: parent?.id || null };
     if (parent) {
       conversation.context = structuredClone(parent.context);
       conversation.messages = [];
@@ -213,7 +214,7 @@ export function createApp({ database = createDatabase(), mailer, model, search, 
     const conversation = req.conversation;
     const persist = () => database.saveConversation(req.user.id, conversation);
     conversation.messages.push(newMessage("user", content));
-    if (conversation.title === "新对话") conversation.title = content.replace(/\s+/g, " ").slice(0, 24);
+    if (isDefaultConversationTitle(conversation.title)) conversation.title = content.replace(/\s+/g, " ").slice(0, 24);
     conversation.updatedAt = new Date().toISOString();
     persist();
     res.set({ "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" });
@@ -341,7 +342,7 @@ export function createApp({ database = createDatabase(), mailer, model, search, 
       Object.assign(context, { uploadStatus: parseStatus, documentIds: [...(context.documentIds || []), document.id] });
       req.conversation.messages.push(newMessage("user", `上传了简历文件：${document.name}`, { kind: "attachment", data: { filename: document.name, documentId: document.id, parseStatus } }));
       req.conversation.messages.push(newMessage("assistant", uploadSavedMessage(parseStatus)));
-      if (req.conversation.title === "新对话") req.conversation.title = document.name.slice(0, 24);
+      if (isDefaultConversationTitle(req.conversation.title)) req.conversation.title = document.name.slice(0, 24);
       req.conversation.updatedAt = new Date().toISOString();
       res.json({ document: { id: document.id, name: document.name, parseStatus }, conversation: database.saveConversation(req.user.id, req.conversation) });
     } finally { active.delete(req.params.id); }
