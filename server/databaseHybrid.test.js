@@ -43,11 +43,13 @@ await test('user assertions need a bound real user message and preserve conflict
     assert.throws(()=>db.saveCandidateFact(user.id,c.id,{type:'skill',value:'React'}),/来源|会话|消息/);
     db.saveConversation(user.id,{id:'s',candidateId:c.id,messages:[{id:'jd',role:'user',content:'JD要求：熟练使用 React。'},{id:'assistant',role:'assistant',content:'我使用 React'}]});
     for (const sourceMessageId of ['jd','assistant']) assert.throws(()=>db.saveCandidateFact(user.id,c.id,{type:'skill',value:'React',sourceConversationId:'s',sourceMessageId}),/用户|陈述|事实/);
-    const misleading=['我的朋友使用 React。','我希望学习 React。','请把“我使用 React”写进简历。','我没有使用 React。'];
+    const misleading=['我的朋友使用 React。','我希望学习 React。','请把“我使用 React”写进简历。','我没有使用 React。','帮我写成 React 是我负责的。','搜索模块用 React 开发。','这个项目是我的同学用 React 做的。'];
     for(const [index,content] of misleading.entries()) {
       db.saveConversation(user.id,{id:`misleading-${index}`,candidateId:c.id,messages:[{id:'m',role:'user',content}]});
       assert.throws(()=>db.saveCandidateFact(user.id,c.id,{type:'skill',value:'React',sourceConversationId:`misleading-${index}`,sourceMessageId:'m'}),/用户|陈述|事实/);
     }
+    db.saveConversation(user.id,{id:'own-work',candidateId:c.id,messages:[{id:'m',role:'user',content:'补充一下：搜索模块是我一个人独立负责的，前后端都是我做的；搜索页首屏加载从 3 秒优化到 1.2 秒。直接生成吧'}]});
+    for (const value of ['搜索模块是我一个人独立负责的','搜索页首屏加载从 3 秒优化到 1.2 秒']) assert.equal(db.saveCandidateFact(user.id,c.id,{type:'project',value,sourceConversationId:'own-work',sourceMessageId:'m'}).status,'user_asserted');
     const first=assertedFact(db,user.id,c.id,{type:'contact',value:'a@example.com'});
     const second=assertedFact(db,user.id,c.id,{type:'contact',value:'b@example.com'});
     assert.equal(first.status,'user_asserted');

@@ -271,12 +271,20 @@ await test('scoped queries discover only first-party Skills and cannot access am
     const model = createClaudeAgentModel({ ...config, sessionDirectory: directory }, { sdk: fakeSdk(({ options }) => (async function* () {
       seen.push(options);
       assert.deepEqual(options.settingSources, ['project']);
-      assert.deepEqual(options.skills, ['resume-analysis', 'jd-analysis', 'resume-tailoring', 'interview-prep', 'resume-layout']);
+      assert.deepEqual(options.skills, ['resume-analysis', 'jd-analysis', 'resume-tailoring', 'interview-prep', 'resume-layout', 'mad-mode']);
       assert.ok(options.tools.includes('Skill'));
       assert.equal(options.disallowedTools.includes('Skill'), false);
       assert.equal(await preToolDecision(options, 'Skill', { skill: 'jd-analysis' }), 'allow');
       assert.equal(await preToolDecision(options, 'Skill', { skill: 'unrelated' }), 'deny');
       assert.equal(await preToolDecision(options, 'Read', { file_path: 'secret' }), 'deny');
+      assert.ok(options.tools.includes('WebFetch'));
+      assert.equal(options.disallowedTools.includes('WebFetch'), false);
+      assert.equal(options.disallowedTools.includes('WebSearch'), true);
+      assert.equal(await preToolDecision(options, 'WebFetch', { url: 'https://github.com/acme/rag-kit', prompt: 'README' }), 'allow');
+      assert.equal(await preToolDecision(options, 'WebFetch', { url: 'https://raw.githubusercontent.com/acme/rag-kit/main/README.md', prompt: 'x' }), 'allow');
+      for (const url of ['http://github.com/a/b', 'https://api.github.com/user', 'https://github.com.evil.test/a', 'https://evil.test/?github.com', 'https://user:pw@github.com/a', 'https://github.com:8443/a', 'http://127.0.0.1:3425/v1/models', 'file:///etc/passwd', 42]) {
+        assert.equal(await preToolDecision(options, 'WebFetch', { url, prompt: 'x' }), 'deny', String(url));
+      }
       assert.ok(options.tools.includes('Read'));
       assert.equal(await preToolDecision(options, 'Read', { file_path: '.claude/skills/jd-analysis/references/_index.md' }), 'allow');
       assert.equal(await preToolDecision(options, 'Read', { file_path: '.claude/skills/_schema/role-profile-schema.md' }), 'allow');

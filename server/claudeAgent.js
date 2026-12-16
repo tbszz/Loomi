@@ -9,6 +9,18 @@ import { stageCareerSkills } from './careerSkills.js';
 
 // Scoped primary sessions keep one immutable cwd/config directory. Helper calls
 // without a scope use disposable workspaces and never discover user settings.
+// Mad Mode reads open-source projects through the SDK's own WebFetch, limited
+// to public GitHub pages: no other host, credentials or ports, so a prompt in
+// a JD or resume cannot turn page reading into a way to reach anything else.
+const GITHUB_HOSTS = new Set(['github.com', 'raw.githubusercontent.com']);
+export function isPublicGitHubUrl(value) {
+  if (typeof value !== 'string' || value.length > 500) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && GITHUB_HOSTS.has(url.hostname) && !url.port && !url.username && !url.password;
+  } catch { return false; }
+}
+
 export function createClaudeAgentModel(config = {}, dependencies = {}) {
   const request = args => runQuery({ ...args, tools: [] });
   request.runTools = runQuery;
@@ -124,7 +136,7 @@ export function createClaudeAgentModel(config = {}, dependencies = {}) {
         model: modelName,
         cwd: directory,
         env: subprocessEnvironment({ ...config, model: modelName }, directory, maxTokens),
-        tools: skills.length ? ['Skill', 'Read'] : [], settingSources: skills.length ? ['project'] : [], skills, plugins: [],
+        tools: skills.length ? ['Skill', 'Read', 'WebFetch'] : [], settingSources: skills.length ? ['project'] : [], skills, plugins: [],
         persistSession: true, enableFileCheckpointing: false, forkSession: false,
         includePartialMessages: true,
         ...(resumeSessionId ? { resume: resumeSessionId } : {}),
@@ -133,7 +145,7 @@ export function createClaudeAgentModel(config = {}, dependencies = {}) {
         // called. Keep the headless denial policy and express the real boundary
         // through exact Skill/MCP allowlists plus explicit dangerous-tool denies.
         permissionMode: 'dontAsk', permissionPrompts: 'none',
-        disallowedTools: ['Bash', 'PowerShell', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'NotebookEdit', 'Agent', 'Task', ...(skills.length ? [] : ['Skill', 'Read'])],
+        disallowedTools: ['Bash', 'PowerShell', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'WebSearch', 'NotebookEdit', 'Agent', 'Task', ...(skills.length ? [] : ['Skill', 'Read', 'WebFetch'])],
         // SDK's skills option adds its own exact Skill(name) permission rules.
         // permissionPrompts:'none' never invokes canUseTool. PreToolUse runs
         // before permission resolution, including auto-allowed tools, so the
@@ -146,7 +158,8 @@ export function createClaudeAgentModel(config = {}, dependencies = {}) {
           const allowed = !controller.signal.aborted && !runtime?.signal?.aborted
             && input?.hook_event_name === 'PreToolUse' && validInput
             && (names.has(input.tool_name) || (input.tool_name === 'Skill' && skills.includes(args.skill))
-              || (input.tool_name === 'Read' && typeof args.file_path === 'string' && skillPaths.has(path.resolve(directory, args.file_path))));
+              || (input.tool_name === 'Read' && typeof args.file_path === 'string' && skillPaths.has(path.resolve(directory, args.file_path)))
+              || (input.tool_name === 'WebFetch' && skills.length > 0 && isPublicGitHubUrl(args.url)));
           if (allowed) touch();
           return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: allowed ? 'allow' : 'deny',
             ...(allowed ? {} : { permissionDecisionReason: '仅允许当前未取消任务中已授权的求职工具。' }) } };
