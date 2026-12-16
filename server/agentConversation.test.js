@@ -301,3 +301,11 @@ await test('agent session id is captured from the model runtime and reused on th
   assert.equal(sessions[0], null);
   assert(sessions.includes('agent-session-1'));
 });
+await test('plan labels are structure, not claims that need a check note', async () => {
+  const c = conversation();
+  await runCareerAgent({ conversation: c, emit() {}, persist() {}, model: async () => text('Day 1 跑通代码，Day 2 读核心模块；第 6～7 天整理 README。先看前 5 个技巧，按 7 天版推进。') });
+  assert.doesNotMatch(c.messages.at(-1).content, /核对提示/);
+  const claim = conversation();
+  await runCareerAgent({ conversation: claim, emit() {}, persist() {}, model: async () => text('Day 1 先写上：性能提升 40%。') });
+  assert.match(claim.messages.at(-1).content, /核对提示.*「40%」/);
+});

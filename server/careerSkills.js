@@ -96,7 +96,7 @@ export async function installCareerSkills(directory, options = {}) {
   return { names: [...CAREER_SKILL_NAMES], installed, manifest };
 }
 
-const labels = { 'resume-analysis': '简历分析', 'jd-analysis': '岗位分析', 'resume-tailoring': '简历定制', 'interview-prep': '面试准备', 'resume-layout': '简历排版' };
+const labels = { 'resume-analysis': '简历分析', 'jd-analysis': '岗位分析', 'resume-tailoring': '简历定制', 'interview-prep': '面试准备', 'resume-layout': '简历排版', 'mad-mode': 'Mad Mode · 项目冲刺' };
 
 export function listCareerSkills() {
   return CAREER_SKILLS.map(({ name }) => {

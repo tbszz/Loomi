@@ -90,7 +90,7 @@ try {
   assert.equal((await fetch(`${base}/api/conversations/${freshFirst.id}/documents`,{method:'POST',headers:{Cookie:fresh},body:freshUpload})).status, 200);
   assert.deepEqual((await (await request('/api/candidates', fresh)).json()).candidates.map(c => c.name), ['张三']);
   const skillCatalog = await (await request('/api/skills', one)).json();
-  assert.deepEqual(skillCatalog.skills.map(skill => skill.name), ['resume-analysis', 'jd-analysis', 'resume-tailoring', 'interview-prep', 'resume-layout']);
+  assert.deepEqual(skillCatalog.skills.map(skill => skill.name), ['resume-analysis', 'jd-analysis', 'resume-tailoring', 'interview-prep', 'resume-layout', 'mad-mode']);
   assert.ok(skillCatalog.skills.every(skill => skill.label && skill.description));
   const zhang = (await (await request('/api/candidates', one, {method:'POST',body:JSON.stringify({name:'张三'})})).json()).candidate;
   const li = (await (await request('/api/candidates', one, {method:'POST',body:JSON.stringify({name:'李四'})})).json()).candidate;

@@ -619,7 +619,13 @@ export function createDatabase({ filename } = {}) {
       const quote=fact.quote ? requireString(fact.quote,'fact.quote') : value;
       const statement=message && String(message.content || '').split(/[。！？\n]/u).find(text=>text.includes(value) && text.includes(quote));
       const declaration=String(statement || '').trim().replace(/^(?:补充(?:一下)?|另外|补充信息)\s*[：:，,]\s*/u,'');
-      const selfDeclared=/^(?:我(?:的|是|在|曾|参与|使用|负责|做|会|熟|毕业|就读|期望|希望|想|打算|准备|有)|本人)/u.test(declaration);
+      // A sentence that opens with 我/本人, or says in the first person who did
+      // the work ("搜索模块是我一个人做的", "由我负责"). Requests to write
+      // something and quoted text are not statements of fact.
+      const opensFirstPerson=/^(?:我(?:的|是|在|曾|参与|使用|负责|做|会|熟|毕业|就读|期望|希望|想|打算|准备|有)|本人)/u.test(declaration);
+      const claimsOwnWork=/(?:是我|由我|我(?:一个人|独立|自己|负责|主导|牵头|做|写|开发|参与|使用|用|实现|优化|搭建|完成|设计))/u.test(declaration)
+        && !/(?:请|帮我|替我|写进|写成|改成|[“”"「」])/u.test(declaration);
+      const selfDeclared=opensFirstPerson || claimsOwnWork;
       const thirdParty=/(?:我的|本人(?:的)?)(?:朋友|同学|同事|导师|室友|队友)/u.test(declaration);
       const futureFact=fact.type!=='career_preference' && /(?:希望|计划|打算|准备|想要|想学|需要学|将要)/u.test(declaration);
       const negated=statement && !validFactSourceSpan(statement,{sourceQuote:value,sourcePosition:statement.indexOf(value)});

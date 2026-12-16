@@ -109,7 +109,7 @@ await test('B1 持久会话下传给 SDK 的 skills 恰好是运行时允许名�
   assert.deepEqual(seen.skills, RUNTIME_SKILL_NAMES);
   assert.notEqual(seen.skills, 'all');
   assert.deepEqual(seen.plugins, [], '不得启用第三方 Plugin');
-  assert.deepEqual(seen.tools, ['Skill', 'Read'], 'Skill 与受路径约束的参考资料读取工具必须显式启用');
+  assert.deepEqual(seen.tools, ['Skill', 'Read', 'WebFetch'], 'Skill、受路径约束的参考资料读取和仅限 GitHub 的页面读取必须显式启用');
   assert.equal(seen.persistSession, true, '持久会话必须保留 session 续接');
   assert.equal(seen.enableFileCheckpointing, false);
   assert.equal(seen.resume, undefined, '首次请求不得 resume');
@@ -363,11 +363,11 @@ await test('the four P0 career skills carry first-party frontmatter in skills/',
     assert.match(raw, new RegExp(`^name: ${name}\\r?$`, 'm'), `${name} frontmatter must match its directory`);
     assert.match(raw, /^description: /m, `${name} must describe when it applies`);
   }
-  assert.deepEqual(CAREER_SKILLS.map(skill => skill.name), [...P0_SKILLS, 'resume-layout']);
+  assert.deepEqual(CAREER_SKILLS.map(skill => skill.name), [...P0_SKILLS, 'resume-layout', 'mad-mode']);
 });
 
 await test('catalog and staged references use the same audited first-party skills', async () => {
-  assert.deepEqual(listCareerSkills().map(skill => skill.name), [...P0_SKILLS, 'resume-layout']);
+  assert.deepEqual(listCareerSkills().map(skill => skill.name), [...P0_SKILLS, 'resume-layout', 'mad-mode']);
   assert.ok(listCareerSkills().every(skill => skill.label && skill.description));
   const directory = await mkdtemp(path.join(tmpdir(), 'career-skill-methods-'));
   try {
