@@ -23,7 +23,7 @@ await test('BigModel retains SDK runtime and confines credentials to official en
 });
 
 await test('auto routes MiniMax credentials through Claude Agent SDK, not an application tool loop', () => {
-  const previous = Object.fromEntries(['RESUME_PROTOCOL_AGENT_RUNTIME', 'ANTHROPIC_API_KEY', 'MINIMAX_API_KEY'].map(key => [key, process.env[key]]));
+  const previous = Object.fromEntries(['RESUME_PROTOCOL_AGENT_RUNTIME', 'ANTHROPIC_API_KEY', 'MINIMAX_API_KEY', 'RESUME_PROTOCOL_HOST', 'ANTHROPIC_AUTH_TOKEN'].map(key => [key, process.env[key]]));
   try {
     process.env.RESUME_PROTOCOL_AGENT_RUNTIME = 'auto';
     delete process.env.ANTHROPIC_API_KEY;
@@ -34,6 +34,11 @@ await test('auto routes MiniMax credentials through Claude Agent SDK, not an app
     assert.equal(typeof model.runTools, 'function');
     delete process.env.MINIMAX_API_KEY;
     assert.equal(createDefaultModel().runtime, 'claude-agent-sdk', 'missing credentials must fail honestly at execution');
+    delete process.env.ANTHROPIC_AUTH_TOKEN;
+    process.env.RESUME_PROTOCOL_HOST = '127.0.0.1';
+    assert.equal(createDefaultModel().provider, 'magpie', 'a keyless local install runs on the local Magpie gateway');
+    process.env.RESUME_PROTOCOL_HOST = '0.0.0.0';
+    assert.notEqual(createDefaultModel().provider, 'magpie', 'a server reachable from the network never uses a loopback gateway');
   } finally {
     for (const [key, value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }

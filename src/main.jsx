@@ -38,6 +38,7 @@ import { isDefaultConversationTitle } from './chatStore.js';
 import { ApplicationPanel } from './components/ApplicationPanel.jsx';
 import { CardToggles, WorkspaceCards, useWorkspaceCards } from './components/WorkspaceCards.jsx';
 import { SideChat } from './components/SideChat.jsx';
+import { ModelSettingsPanel } from './components/ModelSettingsPanel.jsx';
 const DesktopAccount = window.resumeDesktop ? React.lazy(() => import('./desktop/DesktopAccount.jsx').then(module => ({ default: module.DesktopAccount }))) : null;
 const DesktopChrome = window.resumeDesktop ? React.lazy(() => import('./desktop/DesktopAccount.jsx').then(module => ({ default: module.DesktopChrome }))) : null;
 const DesktopEntry = window.resumeDesktop ? React.lazy(() => import('./desktop/DesktopEntry.jsx')) : null;
@@ -49,6 +50,7 @@ const WorkspaceChat = React.lazy(() => import('./components/WorkspaceChat.jsx').
 const LANDING_VIDEO_URL = "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260715_112512_f3b7a972-83dd-4401-9c4b-f08d3733f5ca.mp4";
 const THEME_STORAGE_KEY = "resume-protocol.theme";
 const IS_MAC = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || "");
+const withDefaultStatus = response => ({ ...response.settings, defaultAvailable: response.defaultAvailable, defaultSource: response.defaultSource, magpie: response.magpie });
 const NEW_CANDIDATE = "__new_candidate__";
 const AUTH_ENDPOINTS = {
   login: "/api/auth/login",
@@ -179,7 +181,7 @@ function App() {
         ]);
         if (!alive) return;
         setUser(me.user || null);
-        setModelSettings(settings.settings || modelSettings);
+        setModelSettings(settings.settings ? withDefaultStatus(settings) : modelSettings);
         if (me.user) {
           await loadWorkspace(alive);
           if (window.resumeDesktop || window.location.hash === "#workspace") setView("workspace");
@@ -620,11 +622,20 @@ function App() {
     }
   }
 
+  async function refreshModelSettings() {
+    try {
+      setModelSettings(withDefaultStatus(await requestJson("/api/model-settings?refresh=1", undefined, t)));
+    } catch (error) {
+      setNotice(error.message);
+    }
+  }
+
   async function saveSettings(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const mode = form.get("mode") === "custom" ? "custom" : "default";
     const payload = { mode };
+    if (mode === "default") payload.model = String(form.get("magpieModel") || "");
     if (mode === "custom") {
       payload.protocol = form.get("protocol");
       payload.baseUrl = String(form.get("baseUrl") || "").trim();
@@ -638,11 +649,13 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       }, t);
-      setModelSettings(result.settings);
+      setModelSettings(withDefaultStatus(result));
       setSettingsVisible(false);
       setNotice(uiMessage("workspace.modelSettingsSaved"));
+      return null;
     } catch (error) {
-      setNotice(error.message);
+      // Shown inside the dialog, next to the fields that caused it.
+      return error.message;
     }
   }
 
@@ -820,11 +833,12 @@ function App() {
         />
       </main>
       <WorkspaceCards controller={cardsController} sidebarCollapsed={sidebarCollapsed} renderCard={renderWorkspaceCard} />
-      <SettingsPanel
+      <ModelSettingsPanel
         visible={settingsVisible}
         settings={modelSettings}
         onClose={() => setSettingsVisible(false)}
         onSubmit={saveSettings}
+        onRefresh={refreshModelSettings}
       />
       <ProjectEditor
         editor={projectEditor}
@@ -1223,35 +1237,6 @@ function ResumePreview({ variant }) {
         </section>
       ))}
     </article>
-  );
-}
-
-function SettingsPanel({ visible, settings, onClose, onSubmit }) {
-  const { t } = useI18n();
-  const [mode, setMode] = useState(settings.mode || "default");
-  const { mounted, closing } = usePresence(visible);
-  useEffect(() => {
-    if (visible) setMode(settings.mode || "default");
-  }, [visible, settings.mode]);
-  if (!mounted) return null;
-  return (
-    <div className="settings-layer" data-closing={closing} inert={closing || undefined} aria-hidden={closing || undefined} role="dialog" aria-modal="true" aria-label={t("settings.title")}>
-      <form className="settings-panel" onSubmit={onSubmit}>
-        <button type="button" className="drawer-close" onClick={onClose} aria-label={t("workspace.closeSettings")}><X size={18} /></button>
-        <h2>{t("workspace.modelSettings")}</h2>
-        <label>{t("workspace.mode")}<select name="mode" value={mode} onChange={(event) => setMode(event.target.value)}><option value="default">{t("workspace.default")}</option><option value="custom">{t("workspace.custom")}</option></select></label>
-        {mode === "default" ? <p className="settings-note">{t("workspace.useTheSystemModelNoSetupRequired")}</p> : (
-          <div className="custom-settings">
-            <label>{t("workspace.protocol")}<select name="protocol" defaultValue={settings.protocol}><option value="anthropic">{t("settings.anthropic")}</option><option value="openai">{t("settings.openai")}</option></select></label>
-            <p className="settings-note">{t("settings.agentNote")}</p>
-            <label>{t("settings.baseUrl")}<input name="baseUrl" defaultValue={settings.baseUrl || ""} placeholder="https://api.deepseek.com/anthropic" /></label>
-            <label>{t("settings.model")}<input name="model" defaultValue={settings.model || ""} placeholder={t("settings.modelName")} /></label>
-            <label>{t("settings.apiKey")}<input name="apiKey" type="password" placeholder={settings.hasApiKey ? t("workspace.leaveBlankToKeepExistingKey") : t("workspace.pasteKey")} /></label>
-          </div>
-        )}
-        <button type="submit">{t("workspace.saveSettings")}</button>
-      </form>
-    </div>
   );
 }
 

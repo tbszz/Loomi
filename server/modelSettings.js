@@ -3,7 +3,9 @@ import express from "express";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { createCustomAgentModel, createDefaultModel, validatePublicHttpsBaseUrl } from "./modelClient.js";
+import { createCustomAgentModel, createDefaultModel, defaultModelSource, validatePublicHttpsBaseUrl } from "./modelClient.js";
+
+const MAGPIE_MODEL_PATTERN = /^[\w.-]+\/[\w.:@-]+$/;
 
 const SETTINGS_KEY = "modelSettings";
 const KEY_FILE = "model-settings.key";
@@ -12,18 +14,18 @@ const ALGORITHMS = { key: "aes-256-gcm", ivBytes: 12 };
 export function createModelSettingsRouter(database, { dataDir } = {}) {
   const router = express.Router();
 
-  router.get("/", (req, res, next) => {
+  router.get("/", async (req, res, next) => {
     try {
-      res.json({ settings: toPublicSettings(readStoredSettings(database, req.user.id)) });
+      res.json({ settings: toPublicSettings(readStoredSettings(database, req.user.id)), ...await defaultStatus(req.query.refresh === "1") });
     } catch (error) {
       next(error);
     }
   });
 
-  router.put("/", (req, res, next) => {
+  router.put("/", async (req, res, next) => {
     try {
       const stored = saveSettings(database, req.user.id, req.body, { dataDir });
-      res.json({ settings: toPublicSettings(stored) });
+      res.json({ settings: toPublicSettings(stored), ...await defaultStatus(false) });
     } catch (error) {
       next(error);
     }
@@ -37,9 +39,20 @@ export function createModelSettingsRouter(database, { dataDir } = {}) {
   return router;
 }
 
+// What the default mode runs on: the server's own key, else the user's local
+// Magpie gateway. Quotas carry plan and remaining share only.
+async function defaultStatus(fresh) {
+  const { source, magpie } = await defaultModelSource({ fresh });
+  return {
+    defaultAvailable: Boolean(source),
+    defaultSource: source,
+    magpie: magpie ? { running: Boolean(magpie.running), models: magpie.models || [], quotas: magpie.quotas || [] } : null
+  };
+}
+
 export function createUserModel(database, userId, { dataDir, ...clientOptions } = {}) {
   const stored = readStoredSettings(database, userId);
-  if (stored.mode !== "custom") return createDefaultModel({ dataDir, skills: clientOptions.skills });
+  if (stored.mode !== "custom") return createDefaultModel({ dataDir, skills: clientOptions.skills, magpieModel: stored.model || undefined });
   const apiKey = decryptApiKey(stored.encryptedApiKey, { dataDir });
   return createCustomAgentModel({ ...stored, apiKey }, { dataDir, ...clientOptions });
 }
@@ -47,7 +60,7 @@ export function createUserModel(database, userId, { dataDir, ...clientOptions } 
 export function readStoredSettings(database, userId) {
   const state = database.getUserState(userId);
   const stored = state?.[SETTINGS_KEY];
-  if (!stored || stored.mode !== "custom") return defaultStoredSettings();
+  if (!stored || stored.mode !== "custom") return { ...defaultStoredSettings(), model: magpieModelOrEmpty(stored?.model) };
   return {
     mode: "custom",
     protocol: stored.protocol === "openai" ? "openai" : "anthropic",
@@ -71,14 +84,14 @@ export function toPublicSettings(stored) {
     mode: stored?.mode === "custom" ? "custom" : "default",
     protocol: stored?.protocol === "openai" ? "openai" : "anthropic",
     baseUrl: stored?.mode === "custom" ? stored.baseUrl : "",
-    model: stored?.mode === "custom" ? stored.model : "",
+    model: stored?.model || "",
     hasApiKey: Boolean(stored?.mode === "custom" && stored.encryptedApiKey)
   };
 }
 
 function buildStoredSettings(input, current, { dataDir }) {
   const mode = input?.mode === "custom" ? "custom" : "default";
-  if (mode === "default") return defaultStoredSettings();
+  if (mode === "default") return { ...defaultStoredSettings(), model: magpieModelOrEmpty(input?.model) };
   const protocol = input?.protocol === "openai" ? "openai" : "anthropic";
   const baseUrl = validatePublicHttpsBaseUrl(input?.baseUrl);
   const model = String(input?.model || "").trim();
@@ -89,6 +102,12 @@ function buildStoredSettings(input, current, { dataDir }) {
   const encryptedApiKey = apiKeyInput ? encryptApiKey(apiKeyInput, { dataDir }) : (canReuseKey ? current.encryptedApiKey : null);
   if (!encryptedApiKey) throw publicSettingsError("请填写 API Key。");
   return { mode, protocol, baseUrl, model, encryptedApiKey, apiKeyHost: host };
+}
+
+// In default mode the only choice kept is which Magpie model to prefer.
+function magpieModelOrEmpty(value) {
+  const model = typeof value === "string" ? value.trim() : "";
+  return model.length <= 160 && MAGPIE_MODEL_PATTERN.test(model) ? model : "";
 }
 
 function defaultStoredSettings() {

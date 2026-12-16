@@ -7,7 +7,7 @@ import path from "node:path";
 import express from "express";
 
 import { createDatabase } from "./database.js";
-import { createCustomModel, isPrivateAddress, resolveOpenAiChatUrl, validatePublicHttpsBaseUrl, __testing as modelClientTesting } from "./modelClient.js";
+import { createCustomModel, hasDefaultModelKey, isPrivateAddress, resolveOpenAiChatUrl, validatePublicHttpsBaseUrl, __testing as modelClientTesting } from "./modelClient.js";
 import { createModelSettingsRouter, createUserModel, saveSettings } from "./modelSettings.js";
 
 const directory = mkdtempSync(path.join(tmpdir(), "resume-model-settings-"));
@@ -160,7 +160,14 @@ try {
     await new Promise(resolve => transportServer.close(resolve));
   }
 
-  console.log("model settings tests passed: storage, redaction, URL validation, OpenAI/Anthropic adapters");
+  // The settings dialog flags the default mode when no system key is configured.
+assert.equal(hasDefaultModelKey({}), false);
+assert.equal(hasDefaultModelKey({ ANTHROPIC_AUTH_TOKEN: "" }), false);
+assert.equal(hasDefaultModelKey({ ANTHROPIC_AUTH_TOKEN: "k", ANTHROPIC_BASE_URL: "https://api.example.com" }), true);
+assert.equal(hasDefaultModelKey({ MINIMAX_API_KEY: "k" }), true);
+assert.equal(hasDefaultModelKey({ RESUME_PROTOCOL_AGENT_RUNTIME: "bigmodel", ANTHROPIC_API_KEY: "k" }), false);
+
+console.log("model settings tests passed: storage, redaction, URL validation, OpenAI/Anthropic adapters");
 } finally {
   database.close();
   rmSync(directory, { recursive: true, force: true });

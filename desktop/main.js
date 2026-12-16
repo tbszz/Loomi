@@ -133,6 +133,7 @@ function installBridge() {
   const handle = (name, callback) => ipcMain.handle(name, (event, ...args) => { if (!allowed(event)) throw new Error('Desktop bridge access denied'); return callback(...args); });
   handle('desktop:open-data', () => openPath(dataDir));
   handle('desktop:open-logs', () => openPath(logPath));
+  handle('desktop:open-magpie', () => shell.openExternal('magpie://'));
   handle('desktop:diagnostics', () => ({ warnings, cloudUrl: process.env.RESUME_PROTOCOL_CLOUD_URL || 'https://app.resumeprotocol.com' }));
   for (const name of ['status', 'sign-out', 'now']) handle(`desktop:sync-${name}`, localStatus);
   handle('desktop:sync-sign-in', () => { throw new Error(locale === 'zh' ? '云端账户连接尚未开放。你的材料与对话仍只保存在本机。' : 'Cloud connection is not available yet. Your materials and conversations stay on this computer.'); });
